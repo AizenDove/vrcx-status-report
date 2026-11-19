@@ -53,15 +53,17 @@ Also:
 
 ## Screenshots
 
-Friend names are blurred in these screenshots.
+Friend names are blurred in these screenshots. They were taken with VRChat's API replaced by a fake one, so nobody was actually unfriended.
 
-| Filter: Orange, same status 6+ months | Ticking people to remove |
+| Filter: Orange, same status 3+ months, sorted by % Orange | Ticking people to remove |
 |---|---|
-| ![Filter by status and how long it has stayed the same](docs/screenshots/filter.png) | ![Selecting people with checkboxes; favorites and online friends are protected](docs/screenshots/selecting.png) |
+| ![Filters in the sidebar, active filters as pills, sorted by share of time in orange](docs/screenshots/filter.png) | ![Selecting people with checkboxes; protected people show a dash](docs/screenshots/selecting.png) |
 | **Confirmation: summary** | **Confirmation: check the list** |
 | ![First confirmation step](docs/screenshots/confirm-step1.png) | ![Second confirmation step listing who will be removed](docs/screenshots/confirm-step2.png) |
-| **Removed** | |
-| ![Everyone removed, with Send friend request](docs/screenshots/removed.png) | |
+| **Unfriending runs in a bar at the top; the panel stays usable** | **History bars turned off: columns use the full width** |
+| ![Progress bar at the top while unfriending](docs/screenshots/unfriending.png) | ![Report without the status history bars](docs/screenshots/nobars.png) |
+| **Tutorial: a click-through tour of every part** | **Removed** |
+| ![Tutorial highlighting the Protection options](docs/screenshots/tutorial.png) | ![Everyone removed, with Send friend request](docs/screenshots/removed.png) |
 
 ## Quick start
 
