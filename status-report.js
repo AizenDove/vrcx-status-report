@@ -144,11 +144,13 @@
         // For friends not fetched yet, the only clue is how many fetched friends list them,
         // which is just a lower bound (that's all VRCX's own friend-list column shows).
         const BLANK = 'usr_00000000-0000-0000-0000-000000000000';
-        const ownList = new Map(), listedBy = new Map(), fetchedIds = new Set();
+        const ownList = new Map(), listedBy = new Map(), fetchedIds = new Set(), hiddenIds = new Set();
         try {
             for (const [fid, n] of await sql(`SELECT friend_id, COUNT(*) FROM "${p}_mutual_graph_links" WHERE mutual_id != '${BLANK}' GROUP BY friend_id`)) ownList.set(fid, Number(n) || 0);
             for (const [mid, n] of await sql(`SELECT mutual_id, COUNT(*) FROM "${p}_mutual_graph_links" GROUP BY mutual_id`)) listedBy.set(mid, Number(n) || 0);
             for (const [fid] of await sql(`SELECT friend_id FROM "${p}_mutual_graph_friends"`)) fetchedIds.add(fid);
+            // people who hide their mutual friends on VRChat: VRCX can't fetch their list at all
+            try { for (const [fid] of await sql(`SELECT friend_id FROM "${p}_mutual_graph_meta" WHERE opted_out = 1`)) hiddenIds.add(fid); } catch (e) { /* older VRCX */ }
         } catch (e) { /* older VRCX without the mutual graph */ }
         for (const id of ownList.keys()) fetchedIds.add(id);
         const live = liveFriends();
@@ -173,8 +175,9 @@
                 fav: !!entry?.isVIP,
                 hist: hist.get(id) || [],
                 ...togetherFor(id, name, ref.displayName),
-                mutuals: fetchedIds.has(id) ? ownList.get(id) || 0 : Math.max(listedBy.get(id) || 0, typeof ref.$mutualCount === 'number' ? ref.$mutualCount : 0),
-                mutualsExact: fetchedIds.has(id),
+                mutuals: fetchedIds.has(id) && !(hiddenIds.has(id) || ref.$mutualOptedOut === true) ? ownList.get(id) || 0 : Math.max(listedBy.get(id) || 0, typeof ref.$mutualCount === 'number' ? ref.$mutualCount : 0),
+                mutualsExact: fetchedIds.has(id) && !(hiddenIds.has(id) || ref.$mutualOptedOut === true),
+                mutualsHidden: hiddenIds.has(id) || ref.$mutualOptedOut === true,
             };
         });
         // people VRCX's Friend Log recorded as unfriended (by you or by them) who aren't friends again
@@ -741,7 +744,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         }
         r.appendChild(c0);
         r.appendChild(nameCell(f));
-        r.insertAdjacentHTML('beforeend', `<div>${statusPhrase(f)}</div>${pctCell(f)}<div>${seenPhrase(f)}</div>${togetherCells(f)}${f.mutualsExact ? `<div>${f.mutuals}</div>` : `<div class="muted" title="Not fetched by VRCX yet${f.mutuals ? `: at least ${f.mutuals}` : ''}. Run Charts → Mutual Friends in VRCX for the real number.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`}`);
+        r.insertAdjacentHTML('beforeend', `<div>${statusPhrase(f)}</div>${pctCell(f)}<div>${seenPhrase(f)}</div>${togetherCells(f)}${mutualCell(f)}`);
         // status history bar: last column in wide windows, under the row in narrow ones
         const { t0, span, now } = tl;
         const segs = segments(f, t0, now);
@@ -752,6 +755,14 @@ input[type=checkbox]{accent-color:var(--danger)}
         bar.onmouseleave = () => { $('#tip').style.display = 'none'; };
         r.appendChild(bar);
         return r;
+    }
+    // Mutuals: exact when VRCX fetched their list; "Hidden" when they hide mutual friends on VRChat
+    // (not the same as 0); otherwise only a minimum is known from your other friends' lists
+    function mutualCell(f) {
+        if (f.mutualsExact) return `<div>${f.mutuals}</div>`;
+        const known = f.mutuals ? `At least ${f.mutuals} known from your other friends' lists.` : '';
+        if (f.mutualsHidden) return `<div class="muted" title="They hide their mutual friends on VRChat, so the real number can't be fetched. ${known}">Hidden${f.mutuals ? ' · ≥ ' + f.mutuals : ''}</div>`;
+        return `<div class="muted" title="Not fetched by VRCX yet. ${known} Run Charts → Mutual Friends in VRCX for the real number.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`;
     }
     // share of tracked time in the status picked in the list (All: their current status)
     function pctCell(f) {

@@ -165,7 +165,7 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 | Last online | *Online now*, *Last online 3 months ago*, or *Not seen online since …* |
 | Time together | Total time you've spent in the same instance, e.g. *8h 7m*, or *Never met*. Hover for the last time you were together. |
 | Joins | How many different instances you've been in together |
-| Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. The header line shows how many are fetched; run *Charts → Mutual Friends* in VRCX to fetch everyone. |
+| Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. A grey **Hidden** means they hide their mutual friends on VRChat, so the real number can't be fetched at all (this is different from a real **0**). The header line shows how many are fetched; run *Charts → Mutual Friends* in VRCX to fetch everyone. |
 
 Each row also has a **status history bar** (can be turned off under *View*). In wide windows it takes the right quarter of the row; in narrower ones it sits under the row. With the bars turned off, the other columns stretch to use the full width. It runs from when VRCX started recording (dates along the top) to now, coloured by the status they had set at each point. Hover it for the date, the status, and how long it lasted.
 
