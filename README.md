@@ -35,12 +35,11 @@ Find friends who have sat on **Orange (Ask Me)** or **Red (Do Not Disturb)** for
 
 ## Features
 
-The panel has three tabs:
+The panel has two tabs, plus a **Tutorial** button that walks you through every part of the panel one highlight at a time:
 
 | Tab | What it does |
 |---|---|
-| **Report** | Lists every friend with the status they have set, how long it has stayed the same, and when they were last online. Filter by status, and with two month sliders, **status unchanged for** and **not online for** (any range from 1 to 12+ months each), then tick people and unfriend them. |
-| **Timeline** | One coloured bar per friend showing their status history over time. Hover for exact dates; a *Most of the time* column sums each person up (e.g. *Orange 71% · Green 29%*). |
+| **Report** | Lists every friend with the status they have set, how long it has stayed the same, the **% of time** they've spent in a status, and when they were last online. An optional coloured bar shows each friend's status history over time (hover for dates). Filter by status, **status unchanged for** and **not online for**, then tick people and unfriend them. Sort by % of time to find people who are almost always in a status; it's more reliable than how long the current status has lasted for people who switch often. |
 | **Removed** | Everyone who is no longer your friend, taken from VRCX's Friend Log, with a **Send friend request** button to undo a removal. |
 
 Also:
@@ -61,8 +60,8 @@ Friend names are blurred in these screenshots.
 | ![Filter by status and how long it has stayed the same](docs/screenshots/filter.png) | ![Selecting people with checkboxes; favorites and online friends are protected](docs/screenshots/selecting.png) |
 | **Confirmation: summary** | **Confirmation: check the list** |
 | ![First confirmation step](docs/screenshots/confirm-step1.png) | ![Second confirmation step listing who will be removed](docs/screenshots/confirm-step2.png) |
-| **Timeline** | **Removed** |
-| ![Status history as coloured bars](docs/screenshots/timeline.png) | ![Everyone removed, with Send friend request](docs/screenshots/removed.png) |
+| **Removed** | |
+| ![Everyone removed, with Send friend request](docs/screenshots/removed.png) | |
 
 ## Quick start
 
@@ -71,14 +70,15 @@ To remove everyone who has been **Orange for 6+ months**:
 1. Open **Status Report** in the VRCX sidebar.
 2. Click **Orange**, then set **Same status 6+ months**.
 3. Look through the list and tick the people to remove, or click **Select all** and untick anyone to keep.
-4. Click **Unfriend N selected…** and go through the 4 confirmations.
+4. Click **Unfriend N selected…** and go through the confirmations (2 steps for fewer than 10 people, 4 steps for 10 or more).
 
 Other useful combinations:
 
+- **Orange, sorted by % Orange** (people who are almost always orange, even if they switch now and then, come first)
 - **Red + Same status 3+ months**
 - **All + Not online for 12+ months** (everyone inactive for a year, whatever their status)
 - **Orange + Not online for 3–6 months** (drag both slider handles to pick a range)
-- **Orange + Never met** (orange friends you've never been in an instance with)
+- **Orange + Time together at 0** (both handles at 0: orange friends you've never been in an instance with)
 - **Orange + Not online for 6+ months**
 
 ## How it works
@@ -133,11 +133,9 @@ Pull or download the latest version, run the install script again (or copy `stat
 
 ## Usage
 
-Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
+Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it? Click **Tutorial** next to the tabs for a guided tour: it highlights each part (search, status, sliders, time together, protection, view, filters, columns, where to tick people, Select all, the Unfriend button and Removed) with a short explanation. **Next** / **Back** (or → / ←) move between steps, **End tour** (or Esc) stops it. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
 
 ### Report
-
-**Cards** at the top count *orange (Ask Me)*, *red (Do Not Disturb)*, *not online 6+ months* and *not online 12+ months*. Click one to filter to it (the two *not online* cards set the slider for you).
 
 The panel fills the VRCX window. All filters live in the **Filters** sidebar on the left; the filters that are on show as **pills** above the list. Click **×** on a pill to remove that filter, or **Reset all** / **Clear all** to start over.
 
@@ -147,23 +145,31 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 |---|---|
 | Search | Matches display names |
 | Status | All · Blue · Green · Orange · Red, with counts. *Unknown* also appears if VRCX has never recorded a status for some friends. Counts follow the other filters. |
-| Status unchanged for | Same slider as below: tick the box, then drag the handles, e.g. *3–6 months* or *12+ months*. Unticked means any. |
+| Status unchanged for | Same kind of slider: tick the box, then drag the handles, e.g. *3–6 months* or *12+ months*. Unticked means any. |
 | Not online for | Tick the box, then drag the two handles to set a range from **1** to **12+** months, e.g. *3–6 months* or *6+ months*. With the right handle at 12+ there's no upper limit. Unticked means any time. |
-| Time together | Any, Never met, Under 1 h or Under 10 h |
-| Protection: Never select favorites / anyone online now | On by default. Those people still appear in the list, but with a dash instead of a checkbox. |
+| Time together | Tick the box, then drag the two handles from **0** to **100+ hours** in steps of 10, e.g. *0–10 h* or *20+ h*. Both handles at 0 means *Never met*. With the right handle at 100+ there's no upper limit. Unticked means any. |
+| Protection: Never select anyone who went offline with that status | On by default. Protects people who have been offline for most (75% or more) of the time they've had their status, e.g. *orange for 3 months, offline for 3 months*: they likely just forgot to change it before logging off. **This also protects most long-inactive friends**, so untick it when cleaning up people who haven't been online for months. |
+| Protection: Never select favorites / anyone online now | On by default. |
+| | Protected people still appear in the list, but with a dash instead of a checkbox. Hover the dash to see why. |
+| View: Show status history bars | On by default. Untick to hide the coloured history bars; the % column stays. Remembered between sessions. |
 
 **Each row shows:**
 
 | Column | Example |
 |---|---|
 | Name | Click it to open their VRCX profile. ★ marks a favorite. |
-| Status | *Orange for at least 1 year · offline* |
+| Duration | *Orange for at least 1 year · offline*: their status and how long it has stayed the same |
+| % of time | Share of the tracked time they've spent in the status picked in the Status list (with *All*: their current status), e.g. *82%*. The header says which status, e.g. *% Orange*. Hover for their top two statuses. |
 | Last online | *Online now*, *Last online 3 months ago*, or *Not seen online since …* |
 | Time together | Total time you've spent in the same instance, e.g. *8h 7m*, or *Never met*. Hover for the last time you were together. |
 | Joins | How many different instances you've been in together |
 | Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. The header line shows how many are fetched; run *Charts → Mutual Friends* in VRCX to fetch everyone. |
 
-Click a column header to sort. Sorting by **Status** puts the people who have had the same status longest at the top.
+Each row also has a **status history bar** (can be turned off under *View*). In wide windows it takes the right quarter of the row; in narrower ones it sits under the row. With the bars turned off, the other columns stretch to use the full width. It runs from when VRCX started recording (dates along the top) to now, coloured by the status they had set at each point. Hover it for the date, the status, and how long it lasted.
+
+Click a column header to sort. Sorting by **Duration** puts the people who have had the same status longest at the top; sorting by **% of time** puts the people who spend the most time in that status at the top.
+
+The % counts from the start of VRCX's history (or their first recorded status) to now. A status stays set while someone is offline, so offline time counts toward the status they had set. Gaps in your VRCX history make it less accurate.
 
 #### Unfriending
 
@@ -174,13 +180,9 @@ Click a column header to sort. Sorting by **Status** puts the people who have ha
    2. The full list of names, with warnings for favorites and anyone online in the last 30 days
    3. A reminder that unfriending can't be undone
    4. Choose a speed and type the exact number of people to start
-4. A progress window shows each removal. **Stop** works at any time.
 
-### Timeline
-
-- Each bar runs from when VRCX started recording to now, coloured by the status they had set at each point.
-- **Hover** a bar for the date, the status, and how long it lasted.
-- Uses the same status buttons, dropdowns and search as Report.
+   For **fewer than 10 people** it's shortened to 2 steps: (1) the filter and the full list of names, with the same warnings, then (2) the can't-be-undone reminder, speed, and typing the number.
+4. A small **progress bar at the top of the window** shows who is being removed. The panel stays open and people drop out of the list as they're removed; you can also close the panel and keep using VRCX while it runs. **Log** shows each removal, **Open** brings the panel back, and **Stop** works at any time. When it's done, the bar shows the result; click **Close** to dismiss it.
 
 ### Removed
 
@@ -209,7 +211,7 @@ Unfriending in VRChat is **permanent**: the only way back is a new friend reques
 
 - **Opt-in selection:** nobody is ticked until you tick them.
 - **Favorites and anyone online now are protected** by default and can't be ticked.
-- **4 separate confirmations**, the last one requiring you to type the exact number of people.
+- **4 separate confirmations** (2 for fewer than 10 people), the last one always requiring you to type the exact number of people.
 - **Rate-limit aware:** choose *Fast* (no pause, like VRCX's built-in Bulk Unfriend), *Normal* (1 s, default) or *Careful* (4 s). If VRChat replies "too many requests", the run pauses, retries and slows down automatically.
 - **Stop** at any time. Friends already removed stay removed; the rest are untouched.
 - Every removal is logged in VRCX's Friend Log straight away, exactly as VRCX logs an unfriend it notices: an `Unfriend` entry in the friend log history, and the person is taken off VRCX's current friend log and friend list. They leave **Report** and show up in **Removed** at once, with no VRCX restart. (Without this, VRCX would only notice on its next full friend-list reload, usually a restart.)
@@ -265,7 +267,7 @@ These only use VRCX's database, so they don't know who is online right now.
 | A row has a dash instead of a checkbox | It's a favorite or someone online now, protected by the *Never select* options. Untick those options to allow selecting them. |
 | Mutuals show **?** or a small **≥ N** | VRCX hasn't fetched the mutual friends graph for most friends yet. Open *Charts → Mutual Friends* in VRCX and fetch, then press **Refresh**. |
 | Clicking a name opens the browser instead of VRCX's profile | VRCX's internals changed; the browser link is a fallback and still works. |
-| *Can't unfriend from here* | This VRCX version doesn't expose its request service to scripts. Report, Timeline and Removed still work. |
+| *Can't unfriend from here* | This VRCX version doesn't expose its request service to scripts. Report and Removed still work. |
 | Unfriending pauses with a countdown | VRChat asked for fewer requests. Wait; it resumes and slows down by itself. |
 
 ---

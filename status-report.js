@@ -2,15 +2,15 @@
  * VRCX Status Report
  *
  * Adds a "Status Report" entry to VRCX's left sidebar (next to Tools). It opens a panel with:
- *   - Report:   filter friends by status, how long it's stayed the same, and last online,
- *               then unfriend the selection after 4 separate confirmations
- *   - Timeline: each friend's status history as coloured bars
+ *   - Report:   filter friends by status, how long it's stayed the same, share of time in a
+ *               status and last online, with each friend's status history as a coloured bar,
+ *               then unfriend the selection after 4 separate confirmations (2 for under 10 people)
  *   - Removed:  everyone no longer a friend, with "send friend request" to undo
  *
  * Install: copy to %AppData%\VRCX\custom.js and restart VRCX.  Shortcut: Ctrl+Shift+O.
  *
  * Reads VRCX's database with SELECT. The only things it ever changes are unfriending,
- * only after the 4 confirmations, and the matching Friend Log entry VRCX itself would add.
+ * only after the confirmations, and the matching Friend Log entry VRCX itself would add.
  * Relies on VRCX internals (SQLite.Execute,
  * window.$pinia, window.webApiService, the sidebar markup) that aren't an official API,
  * so a VRCX update may break parts of it.
@@ -53,6 +53,13 @@
     const COLORS = { active: '#51e57e', 'join me': '#42caff', 'ask me': '#e88134', busy: '#e83f3f', offline: '#6b6b78', unknown: '#8a8a96' };
     const LABEL = { active: 'Green', 'join me': 'Blue', 'ask me': 'Orange', busy: 'Red', unknown: 'Unknown' };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // the filter sliders: months (12 = "12+"), and hours together (100 = "100+")
+    const SLIDERS = {
+        same: { title: 'Status unchanged for', lo: 1, hi: 12, step: 1, dMin: 1, dMax: 12, ticks: [1, 3, 6, 9, 12], tick: (m) => (m === 12 ? '12+' : m) },
+        off: { title: 'Not online for', lo: 1, hi: 12, step: 1, dMin: 1, dMax: 12, ticks: [1, 3, 6, 9, 12], tick: (m) => (m === 12 ? '12+' : m) },
+        together: { title: 'Time together', lo: 0, hi: 100, step: 10, dMin: 0, dMax: 100, ticks: [0, 20, 40, 60, 80, 100], tick: (m) => (m === 100 ? '100+' : m),
+            text: (r) => togetherText(r) },
+    };
 
     // ======================= data =======================
     async function sql(query) {
@@ -179,6 +186,20 @@
             seenIds.add(uid);
             removed.push({ id: uid, name: String(name || uid), at: ts(at) });
         }
+        // Share of time in each status, over the time VRCX knows their status (from the start of
+        // its history to now, minus any stretch before their first recorded status). A status stays
+        // set while someone is offline, so offline time counts toward the status they had set.
+        const t0 = start || now - 365 * DAY;
+        for (const f of friends) {
+            const tot = {}; let known = 0;
+            for (const sg of segments(f, t0, now)) {
+                if (!LABEL[sg.s] || sg.s === 'unknown') continue;
+                tot[sg.s] = (tot[sg.s] || 0) + (sg.b - sg.a); known += sg.b - sg.a;
+            }
+            f.share = {};
+            for (const k in tot) f.share[k] = tot[k] / known;
+            f.trackedMs = known;
+        }
         const mutualFetched = friends.filter((f) => f.mutualsExact).length;
         return { friends, start, removed, mutualFetched };
     }
@@ -260,7 +281,6 @@
 .seg button:hover{border-color:var(--muted)}
 .seg button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .content{flex:1;display:flex;flex-direction:column;min-width:0}
-.content .stats{padding:12px 16px 0;margin:0}
 .pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;min-height:44px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 11px;font-size:12.5px}
 .pill button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 3px}
@@ -272,10 +292,6 @@
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
 .sub{color:var(--muted);font-size:12.5px;margin:3px 0 10px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer;display:flex;align-items:baseline;gap:10px}
-.stat:hover{border-color:var(--muted)}
-.stat b{font-size:20px}.stat span{color:var(--muted);font-size:12px}
 .controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .fsec.off .range,.fsec.off .ticks,.fsec.off .rlabel{opacity:.35}
 .range{position:relative;width:100%;height:22px}
@@ -287,6 +303,7 @@
 .range input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:16px;height:16px;margin-top:3px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--line);cursor:pointer}
 .ticks{position:relative;width:100%;height:12px;font-size:10px;color:var(--muted)}
 .ticks span{position:absolute;transform:translateX(-50%)}
+.hint{font-size:11.5px;color:var(--muted);margin:-2px 0 6px}
 .rlabel{color:var(--fg);text-transform:none;letter-spacing:0;font-size:12.5px}
 .controls label{color:var(--muted);font-size:12.5px;display:flex;gap:6px;align-items:center}
 .chip{border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:999px;padding:4px 11px;cursor:pointer;font-size:12.5px}
@@ -295,7 +312,7 @@ input,select{font-size:13px;padding:5px 9px;border-radius:7px;border:1px solid v
 input[type=text]{flex:1;min-width:140px}
 input[type=checkbox]{accent-color:var(--danger)}
 .body{overflow:auto;flex:1}
-.row{display:grid;grid-template-columns:26px minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,.4fr) minmax(0,.45fr);gap:12px;padding:7px 18px;border-top:1px solid var(--line);align-items:center}
+.row{display:grid;grid-template-columns:26px minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,.45fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,.4fr) minmax(0,.45fr);gap:4px 14px;padding:6px 18px;border-top:1px solid var(--line);align-items:center}
 .row.r5{grid-template-columns:26px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
 .head{position:sticky;top:0;z-index:1;background:var(--bg);font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;border-top:0}
 .head div{cursor:pointer;user-select:none}
@@ -307,6 +324,23 @@ input[type=checkbox]{accent-color:var(--danger)}
 .warn{color:var(--warn);font-weight:600}.ok{color:var(--ok);font-weight:600}
 .msg{padding:30px;text-align:center;color:var(--muted)}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 18px;border-top:1px solid var(--line);background:var(--card)}
+.runbar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:100000;width:min(520px,calc(100vw - 32px));display:none;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #0008;padding:8px 10px;color:var(--fg);font:13px/1.4 system-ui,sans-serif}
+.runbar.show{display:block}
+.runbar .rtop{display:flex;align-items:center;gap:8px}
+.runbar .rtxt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.runbar .btn{padding:3px 10px;font-size:12px}
+.runbar .prog{margin:7px 0 0;height:5px}
+.runbar .log{margin-top:8px;max-height:160px}
+.tourB{margin-left:6px;border:1px solid var(--line)}
+.tourHole{position:fixed;z-index:20;border-radius:9px;border:2px solid var(--fg);box-shadow:0 0 0 9999px #000a;pointer-events:none;transition:all .18s ease;display:none}
+.tourCard{position:fixed;z-index:21;width:330px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px #000a;padding:12px 14px;display:none}
+.tourCard h3{margin:2px 0 6px;font-size:15px}
+.tourCard p{margin:0 0 6px;font-size:13px;line-height:1.5}
+.tourCard .tstep{font-size:11.5px;color:var(--muted)}
+.tourCard .tdots{display:flex;gap:4px;margin:10px 0 2px}.tourCard .tdots i{flex:1;height:3px;border-radius:2px;background:var(--line)}.tourCard .tdots i.on{background:var(--fg)}
+.tourCard .actions{margin-top:10px}
+.tourBlock{position:fixed;inset:0;z-index:19;display:none}
 .modal{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
 .modal.open{display:flex}
 .box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:20px 22px;width:min(560px,100%);max-height:90%;overflow:auto}
@@ -317,24 +351,37 @@ input[type=checkbox]{accent-color:var(--danger)}
 .box input[type=text]{width:100%;margin-top:6px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0}.prog div{height:100%;background:var(--danger);width:0}
-.trow{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) minmax(0,170px);gap:14px;padding:6px 18px;border-top:1px solid var(--line);align-items:center}
-.trow.head{padding-top:8px;padding-bottom:8px}
-.tl{position:relative;height:22px;cursor:crosshair}
-.tl .st{position:absolute;inset:3px 0;border-radius:3px}
+.tl{position:relative;height:12px;cursor:crosshair;grid-column:2/-1}
+.tl .st{position:absolute;inset:3px 0;border-radius:3px;opacity:.7}
+.tl:hover .st{opacity:1}
+.row .axis{grid-column:2/-1;margin-top:2px}
+.row:not(.head):hover{background:rgba(255,255,255,.035)}
+.pcell{white-space:nowrap;font-variant-numeric:tabular-nums}
+/* wide windows: everything on one line, details packed on the left, the history bar fills the rest */
+#list{container-type:inline-size}
+#list.nobars .tl,#list.nobars .axis{display:none}
+@container (min-width:1250px){
+  .row:not(.r5){grid-template-columns:26px minmax(120px,1.3fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(150px,1.3fr) minmax(90px,.75fr) minmax(46px,.35fr) minmax(64px,.45fr) 25%;gap:4px 18px}
+  #list.nobars .row:not(.r5){grid-template-columns:26px minmax(120px,1.3fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(150px,1.3fr) minmax(90px,.75fr) minmax(46px,.35fr) minmax(64px,.45fr)}
+  .row .tl,.row .axis{grid-column:auto;margin-top:0}
+}
 .axis{position:relative;height:16px;font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0}
 .axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 .axis span::before{content:"";position:absolute;left:50%;top:15px;width:1px;height:6px;background:var(--line)}
-.sum{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.legend{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--fg)}
-.legend span{display:flex;gap:5px;align-items:center}
+.sum{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.sum b{color:var(--fg)}
+.pbar{flex:0 0 46px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%}
 .sw{width:14px;height:9px;border-radius:2px;display:inline-block}
 .tip{position:fixed;z-index:10;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:12px;display:none;max-width:280px}
 .log{font-size:12px;color:var(--muted);max-height:220px;overflow:auto;background:var(--card);border-radius:8px;padding:8px 10px}
 </style>
+<div class="runbar" id="runbar"><div class="rtop"><span class="rtxt" id="pt"></span>
+  <button class="btn" id="logB">Log</button><button class="btn" id="openB">Open</button><button class="btn danger" id="stopB">Stop</button></div>
+  <div class="prog"><div id="pg"></div></div><div class="log" id="plog" hidden></div></div>
 <button class="fab" title="Ctrl+Shift+O"><span class="dot" style="background:${COLORS['ask me']}"></span>Status report</button>
 <div class="overlay"><div class="panel">
   <div class="top">
-    <div class="tabs"><button class="tab on" data-tab="report">Report</button><button class="tab" data-tab="timeline">Timeline</button><button class="tab" data-tab="removed">Removed</button></div>
+    <div class="tabs"><button class="tab on" data-tab="report">Report</button><button class="tab" data-tab="removed">Removed</button><button class="tab tourB" data-act="tour" title="A short guided tour of the panel">Tutorial</button></div>
     <div class="sub" id="sub"></div>
     <span><button class="btn" data-act="refresh">Refresh</button> <button class="btn" data-act="close">Close</button></span>
   </div>
@@ -343,25 +390,21 @@ input[type=checkbox]{accent-color:var(--danger)}
       <div class="fhead"><b>Filters</b><button class="link" data-act="reset">Reset all</button></div>
       <input type="text" id="q" placeholder="Search name">
       <div class="fsec"><h4>Status</h4><div class="slist" id="chips"></div></div>
-      ${['same', 'off'].map((k) => `<div class="fsec off" id="${k}Row"><h4><label><input type="checkbox" id="${k}On"> ${k === 'same' ? 'Status unchanged for' : 'Not online for'}</label><span class="rlabel" id="${k}Label"></span></h4>
+      ${Object.entries(SLIDERS).map(([k, c]) => `<div class="fsec off" id="${k}Row"><h4><label><input type="checkbox" id="${k}On"> ${c.title}</label><span class="rlabel" id="${k}Label"></span></h4>
+        ${c.hint ? `<div class="hint">${c.hint}</div>` : ''}
         <div class="range"><div class="track"></div><div class="fill" id="${k}Fill"></div>
-          <input type="range" id="${k}Min" min="1" max="12" step="1" value="1">
-          <input type="range" id="${k}Max" min="1" max="12" step="1" value="12"></div>
-        <div class="ticks">${[1, 3, 6, 9, 12].map((m) => `<span style="left:calc(8px + ${(m - 1) / 11} * (100% - 16px))">${m === 12 ? '12+' : m}</span>`).join('')}</div>
+          <input type="range" id="${k}Min" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMin}">
+          <input type="range" id="${k}Max" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMax}"></div>
+        <div class="ticks">${c.ticks.map((m) => `<span style="left:calc(8px + ${(m - c.lo) / (c.hi - c.lo)} * (100% - 16px))">${c.tick(m)}</span>`).join('')}</div>
       </div>`).join('\n')}
-      <div class="fsec"><h4>Time together</h4>
-        <div class="seg" data-for="together"><button data-v="">Any</button><button data-v="0">Never met</button><button data-v="1">Under 1 h</button><button data-v="10">Under 10 h</button></div><input type="hidden" id="together" value=""></div>
       <div class="fsec" id="skipRow"><h4>Protection</h4>
+        <label class="opt" title="Their status has mostly stayed the same only because they've been offline since setting it, e.g. orange for 3 months and offline for 3 months: they likely just forgot to change it before logging off"><input type="checkbox" id="skipStale" checked> Never select anyone who went offline with that status</label>
         <label class="opt"><input type="checkbox" id="skipFav" checked> Never select favorites</label>
         <label class="opt"><input type="checkbox" id="skipOnline" checked> Never select anyone online now</label>
       </div>
-      <div class="fsec" id="legend" hidden><h4>Colours</h4><div class="legend">
-        <span><i class="sw" style="background:${COLORS['join me']}"></i> Blue · Join Me</span>
-        <span><i class="sw" style="background:${COLORS.active}"></i> Green · Online</span>
-        <span><i class="sw" style="background:${COLORS['ask me']}"></i> Orange · Ask Me</span>
-        <span><i class="sw" style="background:${COLORS.busy}"></i> Red · Do Not Disturb</span>
-        <span><i class="sw" style="background:#3a3a44"></i> Unknown</span>
-        <span class="muted">Hover a bar for dates</span></div></div>
+      <div class="fsec" id="viewRow"><h4>View</h4>
+        <label class="opt"><input type="checkbox" id="showBars" checked> Show status history bars</label>
+      </div>
     </aside>
     <aside class="filters" id="removedTop" hidden>
       <div class="fhead"><b>Filters</b></div>
@@ -371,7 +414,7 @@ input[type=checkbox]{accent-color:var(--danger)}
       <div class="fsec"><p class="muted" style="font-size:12.5px;margin:0">From VRCX's Friend Log: everyone who stopped being your friend (you or they removed it) and isn't a friend again. To undo, send a friend request; they have to accept it.</p></div>
     </aside>
     <section class="content">
-      <div id="reportTop"><div class="stats" id="stats"></div><div class="pills" id="pills"></div></div>
+      <div id="reportTop"><div class="pills" id="pills"></div></div>
       <div class="body" id="list"><div class="msg">Loading...</div></div>
       <div class="bar" id="cBar">
         <span id="cCount" class="muted"></span>
@@ -382,6 +425,10 @@ input[type=checkbox]{accent-color:var(--danger)}
   </div>
   <div class="modal" id="modal"><div class="box" id="box"></div></div>
   <div class="tip" id="tip"></div>
+  <div class="tourBlock" id="tourBlock"></div><div class="tourHole" id="tourHole"></div>
+  <div class="tourCard" id="tourCard"><div class="tstep" id="tStep"></div><h3 id="tTitle"></h3><div id="tText"></div>
+    <div class="tdots" id="tDots"></div>
+    <div class="actions"><button class="btn" id="tSkip">End tour</button><span style="flex:1"></span><button class="btn" id="tBack">Back</button><button class="btn" id="tNext">Next</button></div></div>
 </div></div>`;
 
     const $ = (s) => root.querySelector(s);
@@ -391,7 +438,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     const selected = new Set(); // opt-in: nobody is ticked until you tick them
     let running = false;
 
-    function hide() { if (!running) overlay.classList.remove('open'); }
+    function hide() { overlay.classList.remove('open'); if (typeof endTour === 'function') endTour(); }
     async function show() { if (!running) selected.clear(); overlay.classList.add('open'); await refresh(loaded); }
     // Re-reads VRCX's data. quiet = keep the current list on screen while loading (no flicker).
     // Clicks during a reload are merged into one more reload afterwards.
@@ -413,7 +460,7 @@ input[type=checkbox]{accent-color:var(--danger)}
             loaded = true;
             $('#sub').textContent = `${F.length} friends` + (start ? ` · VRCX history starts ${fmtDate(start)}, so older status times are "at least"` : '')
                 + ` · mutuals fetched for ${mutualFetched} of ${F.length} friends` + (mutualFetched < F.length * 0.9 ? ' (run Charts → Mutual Friends in VRCX to fetch the rest)' : '');
-            drawStats(); drawChips(); draw();
+            drawChips(); draw();
             if (quiet) $('#list').scrollTop = scroll;
         } catch (e) {
             console.error('[orange-report]', e);
@@ -424,16 +471,15 @@ input[type=checkbox]{accent-color:var(--danger)}
     function setTab(t) {
         tab = t;
         if (!running) selected.clear(); // each tab starts with nobody selected
-        root.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+        root.querySelectorAll('.tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
         $('#reportTop').hidden = t === 'removed';
         $('#filters').hidden = t === 'removed';
         $('#removedTop').hidden = t !== 'removed';
         $('#skipRow').hidden = t !== 'report';
-        $('#legend').hidden = t !== 'timeline';
-        $('#cBar').hidden = t === 'timeline' || t === 'removed';
+        $('#cBar').hidden = t === 'removed';
         draw();
     }
-    const draw = () => (tab === 'timeline' ? renderTimeline() : tab === 'removed' ? renderRemoved() : renderReport());
+    const draw = () => (tab === 'removed' ? renderRemoved() : renderReport());
 
     // ---------- removed tab (the "bin") ----------
     const store = {
@@ -517,45 +563,6 @@ input[type=checkbox]{accent-color:var(--danger)}
         return Object.entries(tot).filter(([s, d]) => s !== 'unknown' && d / all >= 0.01).sort((a, b) => b[1] - a[1]).slice(0, 2)
             .map(([s, d]) => `${LABEL[s] || s} ${Math.round((d / all) * 100)}%`).join(' · ') || 'Unknown';
     }
-    function renderTimeline() {
-        const now = Date.now(), t0 = start || now - 365 * DAY, span = Math.max(now - t0, DAY);
-        const rows = reportMatches().sort(sorter(sortKey, sortDir));
-        const L = $('#list'); L.className = 'body'; L.innerHTML = '';
-        // header with month ticks
-        const head = document.createElement('div'); head.className = 'trow head';
-        const hn = document.createElement('div'); hn.textContent = `Name · ${rows.length} shown` + (sortKey === 'name' ? (sortDir < 0 ? ' ▼' : ' ▲') : '');
-        hn.style.cursor = 'pointer'; hn.onclick = () => { sortDir = sortKey === 'name' ? -sortDir : 1; sortKey = 'name'; renderTimeline(); };
-        const axis = document.createElement('div'); axis.className = 'axis';
-        const d = new Date(t0); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1);
-        const months = []; for (; d.getTime() < now; d.setMonth(d.getMonth() + 1)) months.push(d.getTime());
-        const every = Math.ceil(months.length / 8);
-        months.forEach((m, i) => {
-            if (i % every) return;
-            const s = document.createElement('span'); s.style.left = ((m - t0) / span) * 100 + '%';
-            const md = new Date(m);
-            s.textContent = md.toLocaleDateString(undefined, { month: 'short' }) + (md.getMonth() === 0 || i === 0 ? ` '${String(md.getFullYear()).slice(2)}` : '');
-            axis.appendChild(s);
-        });
-        const hs = document.createElement('div'); hs.textContent = 'Most of the time';
-        head.append(hn, axis, hs);
-        L.appendChild(head);
-
-        const frag = document.createDocumentFragment();
-        for (const f of rows) {
-            const segs = segments(f, t0, now);
-            const r = document.createElement('div'); r.className = 'trow';
-            const tl = document.createElement('div'); tl.className = 'tl';
-            tl.innerHTML = '<div class="st"></div>';
-            tl.firstChild.style.background = gradient(segs.map((s) => ({ a: s.a, b: s.b, c: COLORS[s.s] && s.s !== 'unknown' ? COLORS[s.s] : UNKNOWN_BG })), t0, span);
-            tl.onmousemove = (e) => showTip(e, f, segs, t0, span);
-            tl.onmouseleave = () => { $('#tip').style.display = 'none'; };
-            const sm = document.createElement('div'); sm.className = 'sum'; sm.textContent = summary(segs);
-            r.append(nameCell(f), tl, sm);
-            frag.appendChild(r);
-        }
-        L.appendChild(frag);
-        if (!rows.length) L.insertAdjacentHTML('beforeend', '<div class="msg">Nobody matches these filters.</div>');
-    }
     function showTip(e, f, segs, t0, span) {
         const rect = e.currentTarget.getBoundingClientRect();
         const t = t0 + ((e.clientX - rect.left) / rect.width) * span;
@@ -570,27 +577,11 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
 
     // ---------- report tab ----------
-    function drawStats() {
-        const stats = [
-            [F.filter((f) => f.status === 'ask me').length, 'orange (Ask Me)', () => { filter = 'ask me'; setOffline(null); }],
-            [F.filter((f) => f.status === 'busy').length, 'red (Do Not Disturb)', () => { filter = 'busy'; setOffline(null); }],
-            [F.filter((f) => f.seenMs > 6 * MONTH).length, 'not online 6+ months', () => { filter = 'all'; setOffline(6, 12); }],
-            [F.filter((f) => f.seenMs > 12 * MONTH).length, 'not online 12+ months', () => { filter = 'all'; setOffline(12, 12); }],
-        ];
-        const box = $('#stats'); box.innerHTML = '';
-        for (const [n, label, fn] of stats) {
-            const d = document.createElement('div'); d.className = 'stat';
-            d.innerHTML = `<b>${n}</b><span>${esc(label)}</span>`;
-            d.onclick = () => { fn(); drawChips(); draw(); refresh(true); };
-            box.appendChild(d);
-        }
-    }
     function drawChips() {
-        // counts follow the search and both dropdowns
-        const base = F.filter(passesOther);
+        // counts follow the other filters
         const c = $('#chips'); c.innerHTML = '';
         for (const s of ['all', 'join me', 'active', 'ask me', 'busy', 'unknown']) {
-            const n = base.filter((f) => matchesFilter(f, s)).length;
+            const n = F.filter((f) => matchesFilter(f, s) && passesOther(f)).length;
             if (s === 'unknown' && !n && filter !== 'unknown') continue; // only show Unknown when there is any
             const b = document.createElement('button');
             b.className = 'sitem' + (filter === s ? ' on' : '');
@@ -618,8 +609,8 @@ input[type=checkbox]{accent-color:var(--danger)}
         if (same) pills.push([`Same status for ${offlineText(same)}`, () => setRange('same', null)]);
         const off = offlineRange();
         if (off) pills.push([`Not online for ${offlineText(off)}`, () => setOffline(null)]);
-        const tg = togetherMax();
-        if (tg !== '') pills.push([tg === '0' ? 'Never met' : `Under ${tg} h together`, () => { $('#together').value = ''; }]);
+        const tg = togetherRange();
+        if (tg) pills.push([tg.max === 0 ? 'Never met' : `Time together: ${togetherText(tg)}`, () => setRange('together', null)]);
         const q = $('#q').value.trim();
         if (q) pills.push([`Name: “${q}”`, () => { $('#q').value = ''; }]);
         const box = $('#pills'); box.innerHTML = '';
@@ -637,8 +628,8 @@ input[type=checkbox]{accent-color:var(--danger)}
         }
     }
     function resetFilters() {
-        filter = 'all'; $('#together').value = ''; $('#q').value = '';
-        setOffline(null); setRange('same', null); drawChips(); draw(); refresh(true);
+        filter = 'all'; $('#q').value = '';
+        setOffline(null); setRange('same', null); setRange('together', null); drawChips(); draw(); refresh(true);
     }
     function sorter(key, dir) {
         return (a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' ? x.localeCompare(y) : (x > y) - (x < y)) * dir; };
@@ -673,6 +664,11 @@ input[type=checkbox]{accent-color:var(--danger)}
     const inRange = (ms, r) => !r || (ms > r.min * MONTH && (r.max === 12 || ms <= (r.max + 1) * MONTH));
     const offlineRange = () => monthRange('off');
     const sameRange = () => monthRange('same');
+    // share of tracked time in the status picked in the list (All: their current status), 0-100, or null if unknown
+    function shareOf(f, st = filter) {
+        if (!f.trackedMs) return null;
+        return Math.round(((st === 'all' ? f.share[f.status] : f.share[st]) || 0) * 100);
+    }
     function offlineText(r) {
         if (r.max === 12) return `${r.min === 12 ? '12' : r.min}+ months`;
         if (r.min === r.max) return `${r.min} month${r.min === 1 ? '' : 's'}`;
@@ -683,16 +679,23 @@ input[type=checkbox]{accent-color:var(--danger)}
         if (min != null) { $(`#${k}Min`).value = min; $(`#${k}Max`).value = max; }
         syncSlider(k);
     }
-    const setOffline = (min, max) => setRange('off', min, max); // used by the cards
+    const setOffline = (min, max) => setRange('off', min, max);
     function syncSlider(k) {
         const on = $(`#${k}On`).checked, a = +$(`#${k}Min`).value, b = +$(`#${k}Max`).value;
-        const lo = Math.min(a, b), hi = Math.max(a, b), pc = (m) => ((m - 1) / 11) * 100;
-        $(`#${k}Fill`).style.left = `calc(8px + ${pc(lo) / 100} * (100% - 16px))`;
+        const c = SLIDERS[k], lo = Math.min(a, b), hi = Math.max(a, b), pc = (m) => ((m - c.lo) / (c.hi - c.lo)) * 100;
+        $(`#${k}Fill`).style.left = `calc(8px + ${pc(lo) / 100} * (100% - 16px))`; // pc() is 0-100 along the track
         $(`#${k}Fill`).style.width = `calc(${(pc(hi) - pc(lo)) / 100} * (100% - 16px))`;
         $(`#${k}Row`).classList.toggle('off', !on);
-        $(`#${k}Label`).textContent = offlineText({ min: lo, max: hi });
+        $(`#${k}Label`).textContent = (c.text || offlineText)({ min: lo, max: hi });
     }
-    const togetherMax = () => $('#together').value; // '' = any, '0' = never met, else hours
+    // Time together slider: null when off, else {min, max} in hours; max 100 means "100+" (no upper limit)
+    const togetherRange = () => monthRange('together');
+    function togetherText(r) {
+        if (r.max === 0) return 'Never met';
+        if (r.max === 100) return r.min === 0 ? 'Any' : `${r.min}+ h`;
+        if (r.min === 0) return `Up to ${r.max} h`;
+        return r.min === r.max ? `${r.min} h` : `${r.min}–${r.max} h`;
+    }
     // search + last-online + same-status filters (everything except the status button)
     function passesOther(f) {
         const q = $('#q').value.toLowerCase(), off = offlineRange(), same = sameRange();
@@ -702,21 +705,35 @@ input[type=checkbox]{accent-color:var(--danger)}
             && passesTogether(f);
     }
     function passesTogether(f) {
-        const t = togetherMax();
-        if (t === '') return true;
-        if (t === '0') return f.joins === 0;
-        return f.togetherMs < +t * 3600000;
+        const r = togetherRange();
+        if (!r) return true;
+        const h = f.togetherMs / 3600000;
+        if (r.max === 0) return f.togetherMs === 0;
+        return h >= r.min && (r.max === 100 || h <= r.max);
     }
-    function reportMatches() { return F.filter((f) => matchesFilter(f, filter) && passesOther(f)); }
+    function reportMatches() {
+        for (const f of F) f.pct = shareOf(f) ?? -1;
+        return F.filter((f) => matchesFilter(f, filter) && passesOther(f));
+    }
     // protected rows: shown, but never ticked or unfriended
-    const skipped = (f) => ($('#skipFav').checked && f.fav) || ($('#skipOnline').checked && f.online);
+    // "went offline with it": they've been offline for most (75%+) of the time they've had this status,
+    // so it only looks long because they never came back to change it
+    const wentOffWith = (f) => !f.online && f.sinceMs > 0 && f.seenMs >= 0.75 * f.sinceMs;
+    function protectReason(f) {
+        if ($('#skipFav').checked && f.fav) return 'Favorite';
+        if ($('#skipOnline').checked && f.online) return 'Online now';
+        if ($('#skipStale').checked && wentOffWith(f)) return `Went offline with this status: ${LABEL[f.status] || f.status} for ${ago(f.sinceMs)}, offline for ${f.seenMs === Infinity ? 'all of it' : ago(f.seenMs)}`;
+        return '';
+    }
+    const skipped = (f) => !!protectReason(f);
     // rows are always selectable in Report (protected rows excepted); nothing is ticked until you tick it
     const reportFiltered = () => true;
     function buildRow(f, selectable) {
         const r = document.createElement('div'); r.className = 'row';
         const c0 = document.createElement('div');
         if (selectable && skipped(f)) {
-            c0.innerHTML = '<span class="muted" title="Protected by the \'Never select\' options">–</span>';
+            c0.innerHTML = '<span class="muted">–</span>';
+            c0.title = `Protected (${protectReason(f)}). Untick the option under Protection to allow selecting.`;
         } else if (selectable) {
             const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = selected.has(f.id);
             cb.onchange = () => { cb.checked ? selected.add(f.id) : selected.delete(f.id); updateCount(); };
@@ -724,16 +741,50 @@ input[type=checkbox]{accent-color:var(--danger)}
         }
         r.appendChild(c0);
         r.appendChild(nameCell(f));
-        r.insertAdjacentHTML('beforeend', `<div>${statusPhrase(f)}</div><div>${seenPhrase(f)}</div>${togetherCells(f)}${f.mutualsExact ? `<div>${f.mutuals}</div>` : `<div class="muted" title="Not fetched by VRCX yet${f.mutuals ? `: at least ${f.mutuals}` : ''}. Run Charts → Mutual Friends in VRCX for the real number.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`}`);
+        r.insertAdjacentHTML('beforeend', `<div>${statusPhrase(f)}</div>${pctCell(f)}<div>${seenPhrase(f)}</div>${togetherCells(f)}${f.mutualsExact ? `<div>${f.mutuals}</div>` : `<div class="muted" title="Not fetched by VRCX yet${f.mutuals ? `: at least ${f.mutuals}` : ''}. Run Charts → Mutual Friends in VRCX for the real number.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`}`);
+        // status history bar: last column in wide windows, under the row in narrow ones
+        const { t0, span, now } = tl;
+        const segs = segments(f, t0, now);
+        const bar = document.createElement('div'); bar.className = 'tl';
+        bar.innerHTML = '<div class="st"></div>';
+        bar.firstChild.style.background = gradient(segs.map((x) => ({ a: x.a, b: x.b, c: COLORS[x.s] && x.s !== 'unknown' ? COLORS[x.s] : UNKNOWN_BG })), t0, span);
+        bar.onmousemove = (e) => showTip(e, f, segs, t0, span);
+        bar.onmouseleave = () => { $('#tip').style.display = 'none'; };
+        r.appendChild(bar);
         return r;
     }
+    // share of tracked time in the status picked in the list (All: their current status)
+    function pctCell(f) {
+        if (f.pct < 0) return '<div class="muted">?</div>';
+        return `<div class="pcell${f.pct ? '' : ' muted'}" title="${esc(summary(segments(f, tl.t0, tl.now)))} (of ${ago(f.trackedMs)} tracked)">${f.pct}%</div>`;
+    }
+    // the time axis shared by every history bar
+    let tl = { t0: 0, span: 1, now: 0 };
+    function axisRow() {
+        const { t0, span, now } = tl;
+        const axis = document.createElement('div'); axis.className = 'axis';
+        const d = new Date(t0); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1);
+        const months = []; for (; d.getTime() < now; d.setMonth(d.getMonth() + 1)) months.push(d.getTime());
+        const every = Math.ceil(months.length / 10);
+        months.forEach((m, i) => {
+            if (i % every) return;
+            const sp = document.createElement('span'); sp.style.left = ((m - t0) / span) * 100 + '%';
+            const md = new Date(m);
+            sp.textContent = md.toLocaleDateString(undefined, { month: 'short' }) + (md.getMonth() === 0 || i === 0 ? ` '${String(md.getFullYear()).slice(2)}` : '');
+            axis.appendChild(sp);
+        });
+        return axis;
+    }
     function renderReport() {
+        const now = Date.now(), t0 = start || now - 365 * DAY;
+        tl = { t0, now, span: Math.max(now - t0, DAY) };
         const rows = reportMatches().sort(sorter(sortKey, sortDir));
         const selectable = reportFiltered();
-        const L = $('#list'); L.className = 'body'; L.innerHTML = '';
-        L.appendChild(header([['name', `Name · ${rows.length} shown`], ['sinceMs', 'Status'], ['seenMs', 'Last online'], ['togetherMs', 'Time together'], ['joins', 'Joins'], ['mutuals', 'Mutuals']],
+        const L = $('#list'); L.className = 'body' + ($('#showBars').checked ? '' : ' nobars'); L.innerHTML = '';
+        L.appendChild(header([['name', `Name · ${rows.length} shown`], ['sinceMs', 'Duration'], ['pct', filter === 'all' ? '% of time' : `% ${FILTER_LABEL[filter]}`], ['seenMs', 'Last online'], ['togetherMs', 'Time together'], ['joins', 'Joins'], ['mutuals', 'Mutuals']],
             sortKey, sortDir, (k) => { sortDir = sortKey === k ? -sortDir : (k === 'name' || k === 'text' ? 1 : -1); sortKey = k; renderReport(); },
             document.createElement('div')));
+        L.lastChild.appendChild(axisRow());
         const frag = document.createDocumentFragment();
         for (const f of rows) frag.appendChild(buildRow(f, selectable));
         L.appendChild(frag);
@@ -746,9 +797,8 @@ input[type=checkbox]{accent-color:var(--danger)}
         const off = offlineRange(), same = sameRange(), q = $('#q').value.trim();
         if (filter !== 'all') parts.push(`status ${FILTER_LABEL[filter] || filter}`);
         if (same) parts.push(`same status for ${offlineText(same)}`);
-        const tg = togetherMax();
-        if (tg === '0') parts.push('never met');
-        else if (tg) parts.push(`under ${tg} hour${tg === '1' ? '' : 's'} together`);
+        const tg = togetherRange();
+        if (tg) parts.push(tg.max === 0 ? 'never met' : `time together ${togetherText(tg)}`);
         if (off) parts.push(`not online for ${offlineText(off)}`);
         if (q) parts.push(`matching "${q}"`);
         return parts.join(' AND ') || 'no filters (everyone shown)';
@@ -769,10 +819,10 @@ input[type=checkbox]{accent-color:var(--danger)}
     // ---------- 4-step confirmation ----------
     function modal(html) { $('#box').innerHTML = html; $('#modal').classList.add('open'); }
     function closeModal() { $('#modal').classList.remove('open'); }
-    function stepBox(step, title, body, { input, yes = 'Continue', danger = false } = {}) {
+    function stepBox(step, title, body, { input, yes = 'Continue', danger = false, total = 4 } = {}) {
         return new Promise((resolve) => {
-            modal(`<div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>
-                <div class="muted" style="font-size:12px">Confirmation ${step} of 4</div><h3>${title}</h3>${body}
+            modal(`<div class="steps">${Array.from({ length: total }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>
+                <div class="muted" style="font-size:12px">Confirmation ${step} of ${total}</div><h3>${title}</h3>${body}
                 ${input ? `<input type="text" id="cIn" autocomplete="off" placeholder="${esc(input)}">` : ''}
                 <div class="actions"><button class="btn" id="no">Cancel</button><button class="btn ${danger ? 'danger' : ''}" id="yes">${yes}</button></div>`);
             const yesB = $('#yes'), inp = $('#cIn');
@@ -781,6 +831,7 @@ input[type=checkbox]{accent-color:var(--danger)}
             yesB.onclick = () => { closeModal(); resolve(true); };
         });
     }
+    const SMALL_RUN = 10; // below this many people, the short 2-step confirmation is used
     async function confirmAndRun() {
         const list = chosen();
         const n = list.length;
@@ -792,22 +843,30 @@ input[type=checkbox]{accent-color:var(--danger)}
         const names = list.map((f) => esc(f.name)).join('<br>');
         const favs = list.filter((f) => f.fav).length;
         const recent = list.filter((f) => f.seenMs < 30 * DAY).length;
-        if (!await stepBox(1, `Unfriend ${n} ${n === 1 ? 'person' : 'people'}?`,
-            `<p>Filter: <b>${esc(filterText())}</b>.</p><p>Nothing has been changed yet.</p>`)) return;
-        if (!await stepBox(2, 'Check the list', `<p>These are the people who will be unfriended:</p><div class="names">${names}</div>` +
-            (favs ? `<p class="warn">${favs} of them are favorites.</p>` : '') +
-            (recent ? `<p class="warn">${recent} of them were online in the last 30 days.</p>` : ''), { yes: 'These are right' })) return;
-        if (!await stepBox(3, 'This can\'t be undone', `<p>VRChat has no "undo" for unfriending. To get anyone back you'd have to send them a new friend request and they'd have to accept it.</p>
-            <p>VRCX's Friend Log will still record who was removed.</p>`, { yes: 'I understand' })) return;
+        // fewer than 10 people: 2 steps (check the list, then the final step); otherwise 4
+        const small = n < SMALL_RUN, total = small ? 2 : 4;
+        const warnings = (favs ? `<p class="warn">${favs} of them are favorites.</p>` : '') +
+            (recent ? `<p class="warn">${recent} of them were online in the last 30 days.</p>` : '');
+        const undoNote = `<p>VRChat has no "undo" for unfriending. To get anyone back you'd have to send them a new friend request and they'd have to accept it.</p>`;
+        if (small) {
+            if (!await stepBox(1, `Unfriend ${n} ${n === 1 ? 'person' : 'people'}?`, `<p>Filter: <b>${esc(filterText())}</b>. Nothing has been changed yet.</p>
+                <p>These are the people who will be unfriended:</p><div class="names">${names}</div>` + warnings, { yes: 'These are right', total })) return;
+        } else {
+            if (!await stepBox(1, `Unfriend ${n} people?`,
+                `<p>Filter: <b>${esc(filterText())}</b>.</p><p>Nothing has been changed yet.</p>`)) return;
+            if (!await stepBox(2, 'Check the list', `<p>These are the people who will be unfriended:</p><div class="names">${names}</div>` + warnings, { yes: 'These are right' })) return;
+            if (!await stepBox(3, 'This can\'t be undone', undoNote + `
+                <p>VRCX's Friend Log will still record who was removed.</p>`, { yes: 'I understand' })) return;
+        }
         let speed = 'normal';
         try { if (SPEEDS[localStorage.getItem('orangeReport.speed')]) speed = localStorage.getItem('orangeReport.speed'); } catch (e) { /* ignore */ }
         const eta = (k) => { const sec = n * (SPEEDS[k].ms + 400) / 1000; return sec < 90 ? `about ${Math.ceil(sec)} seconds` : `about ${Math.ceil(sec / 60)} minutes`; };
         // last step: pick a speed and type the number of people to start
-        const final = stepBox(4, 'Final confirmation', `<p>Speed:</p><select id="speed" style="width:100%">${Object.entries(SPEEDS)
+        const final = stepBox(total, 'Final confirmation', (small ? undoNote : '') + `<p>Speed:</p><select id="speed" style="width:100%">${Object.entries(SPEEDS)
             .map(([k, v]) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
             <p class="muted" id="eta"></p>
             <p>If VRChat says it's going too fast, the run pauses and slows down on its own. You can stop it at any time.</p>
-            <p>Type <b>${n}</b> (the number of people) to start.</p>`, { input: String(n), yes: `Unfriend ${n}`, danger: true });
+            <p>Type <b>${n}</b> (the number of people) to start.</p>`, { input: String(n), yes: `Unfriend ${n}`, danger: true, total });
         const setEta = () => { $('#eta').textContent = `${n} ${n === 1 ? 'person' : 'people'}: ${eta(speed)}.`; };
         $('#speed').onchange = () => { speed = $('#speed').value; setEta(); try { localStorage.setItem('orangeReport.speed', speed); } catch (e) { /* ignore */ } };
         setEta();
@@ -848,13 +907,19 @@ input[type=checkbox]{accent-color:var(--danger)}
         running = true; updateCount();
         let stop = false, done = 0, failed = 0;
         const removed = [];
-        modal(`<h3>Unfriending...</h3><div class="prog"><div id="pg"></div></div><div id="pt" class="muted"></div>
-            <div class="log" id="plog"></div><div class="actions"><button class="btn danger" id="stopB">Stop</button></div>`);
+        // progress goes to a small bar at the top of the window. The panel stays open (close it any
+        // time to use VRCX; the run keeps going), and removed people drop out of the list as it goes.
+        $('#plog').innerHTML = ''; $('#plog').hidden = true; $('#pg').style.width = '0';
+        $('#stopB').disabled = false; $('#stopB').textContent = 'Stop'; $('#stopB').className = 'btn danger';
+        $('#runbar').classList.add('show');
+        const dropRow = (id) => { F = F.filter((x) => x.id !== id); selected.delete(id); if (overlay.classList.contains('open')) { drawChips(); draw(); } };
+        $('#logB').onclick = () => { $('#plog').hidden = !$('#plog').hidden; };
+        $('#openB').onclick = () => show();
         $('#stopB').onclick = () => { stop = true; $('#stopB').disabled = true; $('#stopB').textContent = 'Stopping...'; };
         const log = (t) => { $('#plog').insertAdjacentHTML('afterbegin', `<div>${esc(t)}</div>`); };
         for (let i = 0; i < list.length && !stop; i++) {
             const f = list[i];
-            $('#pt').textContent = `${i + 1} / ${list.length}: ${f.name}`;
+            $('#pt').textContent = `Unfriending ${i + 1} of ${list.length}: ${f.name}`;
             let status;
             for (let attempt = 1; attempt <= 4 && !stop; attempt++) {
                 try { status = await unfriendOne(f.id); } catch (e) { status = String(e?.message || e); }
@@ -866,8 +931,8 @@ input[type=checkbox]{accent-color:var(--danger)}
                 for (let t = wait; t > 0 && !stop; t -= 1000) { $('#pt').textContent = `Paused by VRChat rate limit: resuming in ${t / 1000} s`; await sleep(1000); }
             }
             if (stop && status === 429) break;
-            if (status === 200) { done++; removed.push({ id: f.id, name: f.name, at: new Date().toISOString() }); await recordUnfriend(f); log(`Removed ${f.name}`); console.log(`[orange-report] Unfriended ${f.name} (${f.id})`); }
-            else if (status === 404) { await recordUnfriend(f); log(`${f.name}: already not a friend`); }
+            if (status === 200) { done++; removed.push({ id: f.id, name: f.name, at: new Date().toISOString() }); await recordUnfriend(f); dropRow(f.id); log(`Removed ${f.name}`); console.log(`[orange-report] Unfriended ${f.name} (${f.id})`); }
+            else if (status === 404) { await recordUnfriend(f); dropRow(f.id); log(`${f.name}: already not a friend`); }
             else { failed++; log(`${f.name}: failed (${status})`); if (status === 401) { stop = true; log('Not logged in - stopped.'); } }
             $('#pg').style.width = `${((i + 1) / list.length) * 100}%`;
             if (i < list.length - 1 && !stop && delay) await sleep(delay + Math.random() * delay * 0.25);
@@ -880,9 +945,107 @@ input[type=checkbox]{accent-color:var(--danger)}
         const gone = new Set(removed.map((r) => r.id));
         F = F.filter((f) => !gone.has(f.id));
         $('#pt').textContent = `${stop ? 'Stopped' : 'Finished'}: ${done} removed${failed ? `, ${failed} failed` : ''}.`;
-        $('#stopB').outerHTML = '<button class="btn" id="okB">Close</button>';
-        $('#okB').onclick = () => { closeModal(); drawStats(); drawChips(); draw(); refresh(true); };
+        $('#stopB').disabled = false; $('#stopB').textContent = 'Close'; $('#stopB').className = 'btn';
+        $('#stopB').onclick = () => { $('#runbar').classList.remove('show'); };
+        drawChips(); draw(); refresh(true);
     }
+
+    // ---------- tutorial: highlight one part of the panel at a time ----------
+    const fsecOf = (sel) => () => $(sel)?.closest('.fsec');
+    const TOUR = [
+        { el: () => $('.tabs'), title: 'Welcome',
+            text: '<p>This short tour shows what each part of the panel does. Click <b>Next</b> (or press →) to go on, <b>Back</b> (←) to go back, and <b>End tour</b> (Esc) to stop at any time.</p><p><b>Report</b> is where you find and remove people. <b>Removed</b> lists everyone who is no longer your friend.</p>' },
+        { el: () => $('#q'), title: 'Search',
+            text: '<p>Type part of a name to only show matching friends. It works together with every other filter.</p>' },
+        { el: fsecOf('#chips'), title: 'Status',
+            text: '<p>Pick which status to look at: <b>Blue</b> (Join Me), <b>Green</b> (Online), <b>Orange</b> (Ask Me) or <b>Red</b> (Do Not Disturb). <b>All</b> shows everyone.</p><p>This is the status they have <i>set</i>, even while offline. The number is how many friends match with your other filters.</p>' },
+        { el: () => $('#sameRow'), title: 'Status unchanged for',
+            text: '<p>Tick the box, then drag the two handles to keep only friends whose status hasn\'t changed for that many months, e.g. <b>3–6 months</b>.</p><p>With the right handle at <b>12+</b> there\'s no upper limit.</p>' },
+        { el: () => $('#offRow'), title: 'Not online for',
+            text: '<p>The same kind of slider, for how long since they were last online. Use it to find inactive friends, e.g. <b>6+ months</b>.</p>' },
+        { el: () => $('#togetherRow'), title: 'Time together',
+            text: '<p>From VRCX\'s game log: how long you\'ve been in the same instance as them. Tick the box, then drag the handles from <b>0</b> to <b>100+ hours</b>, in steps of 10.</p><p>Both handles at <b>0</b> means <b>Never met</b>; <b>0–10 h</b> keeps people you\'ve barely spent time with.</p>' },
+        { el: () => $('#skipRow'), title: 'Protection',
+            text: '<p>Protected friends still show in the list, but with a dash instead of a checkbox, so they can\'t be selected. Hover the dash to see why.</p><p><b>Went offline with that status</b> protects people who only look orange because they logged off with it (e.g. orange for 3 months, offline for 3 months). Untick it when cleaning up friends who haven\'t been online for months.</p>' },
+        { el: () => $('#viewRow'), title: 'View',
+            text: '<p>Turn the coloured status history bars on or off. The <b>% of time</b> column stays either way.</p>' },
+        { el: () => $('#pills'), title: 'Active filters',
+            text: '<p>Every filter that\'s on shows here. Click <b>×</b> to remove one, or <b>Clear all</b> (or <b>Reset all</b> in the sidebar) to start over.</p>' },
+        { el: () => $('#list .row.head'), title: 'Columns and sorting',
+            text: '<p>Click a column header to sort by it; click again to reverse.</p><p><b>Duration</b>: their status and how long it has stayed the same. <b>% of time</b>: how much of the tracked time they spent in the status you picked, more reliable for people who switch often. <b>Last online</b>, <b>Time together</b>, <b>Joins</b> and <b>Mutuals</b> come from VRCX.</p>' },
+        { el: () => checkboxColumn(), title: 'Tick who to remove',
+            text: '<p>Nothing is ticked to start. Tick the box in front of each person you want to remove.</p><p>A dash instead of a box means they\'re protected (see Protection). Hover the dash to see why.</p>' },
+        { el: () => $('#cBar'), title: 'Select all and the count',
+            text: '<p><b>Select all</b> ticks everyone currently shown (protected people are skipped); <b>Select none</b> clears it. On the left you can see how many are ticked.</p>' },
+        { el: () => $('[data-act=unfriend]'), title: 'Unfriend',
+            text: '<p>Click <b>Unfriend selected…</b> to remove everyone you ticked.</p><p>You confirm first: 2 steps for fewer than 10 people, 4 otherwise, and you type the number of people to start. It then runs in a small bar at the top while the panel stays open, and removed people drop out of the list. You can also close the panel and keep using VRCX.</p>' },
+        { el: () => root.querySelector('.tab[data-tab=removed]'), title: 'Removed',
+            text: '<p>Everyone who is no longer your friend, from VRCX\'s Friend Log, with a <b>Send friend request</b> button in case you change your mind.</p><p>That\'s it. You can run this tour again from <b>Tutorial</b> any time.</p>' },
+    ];
+    function checkboxColumn() {
+        const cells = [...root.querySelectorAll('#list > .row:not(.head)')].slice(0, 8).map((r) => r.firstElementChild);
+        if (!cells.length) return null;
+        return {
+            getClientRects: () => [1],
+            scrollIntoView: () => { $('#list').scrollTop = 0; },
+            getBoundingClientRect: () => {
+                const rs = cells.map((c) => c.getBoundingClientRect());
+                const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top));
+                const w = Math.max(...rs.map((r) => r.right)) - l, h = Math.max(...rs.map((r) => r.bottom)) - t;
+                return { left: l - 4, top: t, right: l + w + 4, bottom: t + h, width: w + 8, height: h };
+            },
+        };
+    }
+    let tourAt = -1;
+    function startTour() {
+        if (running) return;
+        closeModal();
+        if (tab !== 'report') setTab('report');
+        $('#tourBlock').style.display = 'block'; // clicks go to the tour, not the panel underneath
+        tourGo(0);
+    }
+    function endTour() {
+        tourAt = -1;
+        for (const id of ['#tourBlock', '#tourHole', '#tourCard']) $(id).style.display = 'none';
+    }
+    function tourGo(i) {
+        if (i < 0) return;
+        if (i >= TOUR.length) { endTour(); return; }
+        tourAt = i;
+        const st = TOUR[i], el = st.el();
+        $('#tStep').textContent = `Step ${i + 1} of ${TOUR.length}`;
+        $('#tTitle').textContent = st.title;
+        $('#tText').innerHTML = st.text;
+        $('#tDots').innerHTML = TOUR.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
+        $('#tBack').disabled = i === 0;
+        $('#tNext').textContent = i === TOUR.length - 1 ? 'Finish' : 'Next';
+        el?.scrollIntoView({ block: 'nearest' });
+        placeTour(el);
+    }
+    function placeTour(el) {
+        const hole = $('#tourHole'), card = $('#tourCard');
+        card.style.display = 'block';
+        const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight, pad = 6, gap = 14;
+        if (!el || !el.getClientRects().length) { // nothing to point at: centre the card
+            hole.style.display = 'none';
+            card.style.left = `${(vw - cw) / 2}px`; card.style.top = `${(vh - ch) / 2}px`; return;
+        }
+        const r = el.getBoundingClientRect();
+        const box = { l: Math.max(r.left - pad, 4), t: Math.max(r.top - pad, 4), r: Math.min(r.right + pad, vw - 4), b: Math.min(r.bottom + pad, vh - 4) };
+        Object.assign(hole.style, { display: 'block', left: `${box.l}px`, top: `${box.t}px`, width: `${box.r - box.l}px`, height: `${box.b - box.t}px` });
+        // right of it, else below, else above, else left; always kept on screen
+        let x, y;
+        if (box.r + gap + cw < vw) { x = box.r + gap; y = box.t; }
+        else if (box.b + gap + ch < vh) { x = box.l; y = box.b + gap; }
+        else if (box.t - gap - ch > 0) { x = box.l; y = box.t - gap - ch; }
+        else { x = box.l - gap - cw; y = box.t; }
+        card.style.left = `${Math.min(Math.max(x, 8), vw - cw - 8)}px`;
+        card.style.top = `${Math.min(Math.max(y, 8), vh - ch - 8)}px`;
+    }
+    $('#tNext').onclick = () => tourGo(tourAt + 1);
+    $('#tBack').onclick = () => tourGo(tourAt - 1);
+    $('#tSkip').onclick = endTour;
+    window.addEventListener('resize', () => { if (tourAt >= 0) placeTour(TOUR[tourAt].el()); });
 
     // ---------- wiring ----------
     $('.fab').onclick = show;
@@ -894,12 +1057,13 @@ input[type=checkbox]{accent-color:var(--danger)}
     root.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => (b.onclick = () => setSeg(g.dataset.for, b.dataset.v))));
     root.querySelector('[data-act=selall]').onclick = () => { (currentRows() || []).forEach((f) => selected.add(f.id)); draw(); };
     root.querySelector('[data-act=selnone]').onclick = () => { (currentRows() || []).forEach((f) => selected.delete(f.id)); draw(); };
-    root.querySelectorAll('.tab').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+    root.querySelectorAll('.tab[data-tab]').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+    root.querySelector('[data-act=tour]').onclick = () => startTour();
     $('#q').oninput = () => { drawChips(); draw(); };
     $('#rq').oninput = () => renderRemoved();
     $('#rWhen').onchange = () => { syncSegs(); renderRemoved(); };
     $('#rMine').onchange = () => renderRemoved();
-    for (const k of ['off', 'same']) {
+    for (const k of Object.keys(SLIDERS)) {
         for (const id of [`#${k}Min`, `#${k}Max`]) {
             $(id).oninput = () => { $(`#${k}On`).checked = true; syncSlider(k); drawChips(); draw(); };
             $(id).onchange = () => refresh(true);
@@ -907,9 +1071,18 @@ input[type=checkbox]{accent-color:var(--danger)}
         $(`#${k}On`).onchange = () => { syncSlider(k); drawChips(); draw(); refresh(true); };
         syncSlider(k);
     }
-    $('#together').onchange = () => { drawChips(); draw(); refresh(true); };
-    ['#skipFav', '#skipOnline'].forEach((s) => ($(s).onchange = () => renderReport()));
+    ['#skipFav', '#skipOnline', '#skipStale'].forEach((s) => ($(s).onchange = () => renderReport()));
+    // history bars on/off, remembered
+    try { $('#showBars').checked = localStorage.getItem('orangeReport.bars') !== '0'; } catch (e) { /* ignore */ }
+    const applyBars = () => { $('#list').classList.toggle('nobars', !$('#showBars').checked); };
+    $('#showBars').onchange = () => { applyBars(); try { localStorage.setItem('orangeReport.bars', $('#showBars').checked ? '1' : '0'); } catch (e) { /* ignore */ } };
+    applyBars();
     state.key = (e) => {
+        if (tourAt >= 0 && overlay.classList.contains('open')) {
+            if (e.key === 'Escape') { e.preventDefault(); endTour(); return; }
+            if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); tourGo(tourAt + 1); return; }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); tourGo(tourAt - 1); return; }
+        }
         if (e.ctrlKey && e.shiftKey && (e.key === 'O' || e.key === 'o')) { e.preventDefault(); overlay.classList.contains('open') ? hide() : show(); }
         else if (e.key === 'Escape' && overlay.classList.contains('open') && !$('#modal').classList.contains('open')) hide();
     };
