@@ -92,7 +92,7 @@ VRCX loads a file called `custom.js` from its data folder at startup and runs it
 | Status changes, online/offline events, unfriend log | VRCX's local database (`%AppData%\VRCX\VRCX.sqlite3`), read with `SELECT` queries. The only write: after an unfriend, the same Friend Log entry VRCX itself would add (see Safety) |
 | Current status, online state, last login, favorites | VRCX's live friend list (already loaded from VRChat by VRCX) |
 | Time together, joins | VRCX's game log (`gamelog_join_leave`), the same data VRCX uses for a profile's time spent and join count |
-| Mutuals | VRCX's mutual friends graph (*Charts → Mutual Friends*). For each friend VRCX has fetched, it stores their full mutual list, so the count is exact. |
+| Mutuals | VRCX's mutual friends graph (the same data as *Charts → Mutual Friends*; fetch it with **Update mutual friends**). For each friend VRCX has fetched, it stores their full mutual list, so the count is exact. |
 
 The script only talks to VRChat for the two actions you explicitly confirm: **unfriending** and **sending a friend request**. Both go through VRCX's own request service, using your existing VRCX login. The script doesn't read or store passwords or tokens.
 
@@ -135,7 +135,7 @@ Pull or download the latest version, run the install script again (or copy `stat
 
 ## Usage
 
-Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it? Click **Tutorial** next to the tabs for a guided tour: it highlights each part (search, status, sliders, time together, protection, view, filters, columns, where to tick people, Select all, the Unfriend button and Removed) with a short explanation. **Next** / **Back** (or → / ←) move between steps, **End tour** (or Esc) stops it. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
+Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it? Click **Tutorial** next to the tabs for a guided tour: it highlights each part (search, status, sliders, time together, protection, view, filters, columns, where to tick people, Select all, the Unfriend button, Update mutual friends and Removed) with a short explanation. **Next** / **Back** (or → / ←) move between steps, **End tour** (or Esc) stops it. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
 
 ### Report
 
@@ -165,13 +165,22 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 | Last online | *Online now*, *Last online 3 months ago*, or *Not seen online since …* |
 | Time together | Total time you've spent in the same instance, e.g. *8h 7m*, or *Never met*. Hover for the last time you were together. |
 | Joins | How many different instances you've been in together |
-| Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. A grey **Hidden** means they hide their mutual friends on VRChat, so the real number can't be fetched at all (this is different from a real **0**). The header line shows how many are fetched; run *Charts → Mutual Friends* in VRCX to fetch everyone. |
+| Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. A grey **Hidden** means they hide their mutual friends on VRChat, so the real number can't be fetched at all (this is different from a real **0**). The header line shows how many are fetched and when they were last updated. |
 
 Each row also has a **status history bar** (can be turned off under *View*). In wide windows it takes the right quarter of the row; in narrower ones it sits under the row. With the bars turned off, the other columns stretch to use the full width. It runs from when VRCX started recording (dates along the top) to now, coloured by the status they had set at each point. Hover it for the date, the status, and how long it lasted.
 
 Click a column header to sort. Sorting by **Duration** puts the people who have had the same status longest at the top; sorting by **% of time** puts the people who spend the most time in that status at the top.
 
 The % counts from the start of VRCX's history (or their first recorded status) to now. A status stays set while someone is offline, so offline time counts toward the status they had set. Gaps in your VRCX history make it less accurate.
+
+#### Updating mutual friends
+
+The blue **Update mutual friends** button at the top fetches who your friends' mutual friends are, so the **Mutuals** column is complete. It uses VRCX's own fetch (the same as *Charts → Mutual Friends*, at most 5 requests a second), and you can keep using VRCX while it runs. You get two choices:
+
+- **Fetch missing only (N)**: only friends who haven't been fetched yet. Each one is saved as soon as it's fetched, so stopping keeps what was done.
+- **Update everyone (N)**: refetches all friends so the counts are current (roughly 4 minutes for 900 friends). VRCX saves it when it finishes; stopping keeps the previous data.
+
+While it runs, the button shows the progress (e.g. *Fetching mutuals 120 / 300*); click it again to stop. The list refreshes by itself when it's done.
 
 #### Unfriending
 
@@ -267,7 +276,8 @@ These only use VRCX's database, so they don't know who is online right now.
 | No **Status Report** in the sidebar | Restart VRCX. If there's still no entry, a small **Status report** button appears bottom-right instead; the panel works the same. Check the file is named exactly `custom.js` in `%AppData%\VRCX`. |
 | Panel says *Could not read VRCX data* | VRCX hasn't finished loading or you're logged out. Log in, wait a moment, then press **Refresh**. |
 | A row has a dash instead of a checkbox | It's a favorite or someone online now, protected by the *Never select* options. Untick those options to allow selecting them. |
-| Mutuals show **?** or a small **≥ N** | VRCX hasn't fetched the mutual friends graph for most friends yet. Open *Charts → Mutual Friends* in VRCX and fetch, then press **Refresh**. |
+| Mutuals show **?** or a small **≥ N** | VRCX hasn't fetched those friends' mutuals yet. Click **Update mutual friends** and choose **Fetch missing only**. |
+| *Couldn't fetch mutual friends* / *not updated* | If you hide your own mutual friends on VRChat, VRCX can't fetch anyone's. An *Update everyone* that was stopped keeps the old data. |
 | Clicking a name opens the browser instead of VRCX's profile | VRCX's internals changed; the browser link is a fallback and still works. |
 | *Can't unfriend from here* | This VRCX version doesn't expose its request service to scripts. Report and Removed still work. |
 | Unfriending pauses with a countdown | VRChat asked for fewer requests. Wait; it resumes and slows down by itself. |

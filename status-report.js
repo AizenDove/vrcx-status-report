@@ -204,7 +204,9 @@
             f.trackedMs = known;
         }
         const mutualFetched = friends.filter((f) => f.mutualsExact).length;
-        return { friends, start, removed, mutualFetched };
+        let mutualAt = null;
+        try { mutualAt = ts((await sql(`SELECT MAX(last_fetched_at) FROM "${p}_mutual_graph_meta"`))[0]?.[0]); } catch (e) { /* older VRCX */ }
+        return { friends, start, removed, mutualFetched, mutualAt };
     }
 
     // ======================= formatting =======================
@@ -291,6 +293,14 @@
 .tabs{display:flex;gap:4px}
 .tab{background:none;border:0;color:var(--muted);font-size:16px;font-weight:600;padding:4px 10px;border-radius:7px;cursor:pointer}
 .tab.on{color:var(--fg);background:var(--chip)}
+.btn.mutB{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600;padding:8px 20px;font-size:14px}
+.btn.mutB:hover{background:#1d4ed8}.btn.mutB:disabled{background:var(--chip);border-color:var(--line);color:var(--muted);cursor:default}
+.btn.mutB.busy{background:var(--chip);border-color:#2563eb;color:var(--fg)}
+.mutB .mprog{display:inline-block;width:70px;height:5px;border-radius:3px;background:var(--line);margin-left:8px;vertical-align:middle;overflow:hidden}
+.mutB .mprog i{display:block;height:100%;background:#2563eb}
+.mchoice{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.mchoice button{text-align:left;padding:12px 14px;border-radius:9px;font-size:14px}
+.mchoice button small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:3px}
 .btn{border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
@@ -386,7 +396,7 @@ input[type=checkbox]{accent-color:var(--danger)}
   <div class="top">
     <div class="tabs"><button class="tab on" data-tab="report">Report</button><button class="tab" data-tab="removed">Removed</button><button class="tab tourB" data-act="tour" title="A short guided tour of the panel">Tutorial</button></div>
     <div class="sub" id="sub"></div>
-    <span><button class="btn" data-act="refresh">Refresh</button> <button class="btn" data-act="close">Close</button></span>
+    <span><button class="btn mutB" data-act="mutuals" title="Fetch who your friends' mutual friends are, using VRCX's own fetch (same as Charts → Mutual Friends)">Update mutual friends</button> <button class="btn" data-act="refresh">Refresh</button> <button class="btn" data-act="close">Close</button></span>
   </div>
   <div class="main">
     <aside class="filters" id="filters">
@@ -459,10 +469,11 @@ input[type=checkbox]{accent-color:var(--danger)}
         const scroll = $('#list').scrollTop;
         try {
             let mutualFetched;
-            ({ friends: F, start, removed: R, mutualFetched } = await load());
+            ({ friends: F, start, removed: R, mutualFetched, mutualAt } = await load());
             loaded = true;
             $('#sub').textContent = `${F.length} friends` + (start ? ` · VRCX history starts ${fmtDate(start)}, so older status times are "at least"` : '')
-                + ` · mutuals fetched for ${mutualFetched} of ${F.length} friends` + (mutualFetched < F.length * 0.9 ? ' (run Charts → Mutual Friends in VRCX to fetch the rest)' : '');
+                + ` · mutuals fetched for ${mutualFetched} of ${F.length} friends` + (mutualAt ? `, last updated ${fmtDate(mutualAt)}` : '');
+            drawMutB();
             drawChips(); draw();
             if (quiet) $('#list').scrollTop = scroll;
         } catch (e) {
@@ -762,7 +773,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         if (f.mutualsExact) return `<div>${f.mutuals}</div>`;
         const known = f.mutuals ? `At least ${f.mutuals} known from your other friends' lists.` : '';
         if (f.mutualsHidden) return `<div class="muted" title="They hide their mutual friends on VRChat, so the real number can't be fetched. ${known}">Hidden${f.mutuals ? ' · ≥ ' + f.mutuals : ''}</div>`;
-        return `<div class="muted" title="Not fetched by VRCX yet. ${known} Run Charts → Mutual Friends in VRCX for the real number.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`;
+        return `<div class="muted" title="Not fetched by VRCX yet. ${known} Use Update mutual friends at the top to fetch it.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`;
     }
     // share of tracked time in the status picked in the list (All: their current status)
     function pctCell(f) {
@@ -990,6 +1001,8 @@ input[type=checkbox]{accent-color:var(--danger)}
             text: '<p><b>Select all</b> ticks everyone currently shown (protected people are skipped); <b>Select none</b> clears it. On the left you can see how many are ticked.</p>' },
         { el: () => $('[data-act=unfriend]'), title: 'Unfriend',
             text: '<p>Click <b>Unfriend selected…</b> to remove everyone you ticked.</p><p>You confirm first: 2 steps for fewer than 10 people, 4 otherwise, and you type the number of people to start. It then runs in a small bar at the top while the panel stays open, and removed people drop out of the list. You can also close the panel and keep using VRCX.</p>' },
+        { el: () => root.querySelector('[data-act=mutuals]'), title: 'Update mutual friends',
+            text: '<p>Fetches who your friends\' mutual friends are, so the <b>Mutuals</b> column is complete and up to date. It uses VRCX\'s own fetch (the same as Charts → Mutual Friends).</p><p><b>Fetch missing only</b> fills in friends who haven\'t been fetched yet; <b>Update everyone</b> refreshes all of them. The button shows the progress, and you can keep using VRCX while it runs.</p>' },
         { el: () => root.querySelector('.tab[data-tab=removed]'), title: 'Removed',
             text: '<p>Everyone who is no longer your friend, from VRCX\'s Friend Log, with a <b>Send friend request</b> button in case you change your mind.</p><p>That\'s it. You can run this tour again from <b>Tutorial</b> any time.</p>' },
     ];
@@ -1058,11 +1071,97 @@ input[type=checkbox]{accent-color:var(--danger)}
     $('#tSkip').onclick = endTour;
     window.addEventListener('resize', () => { if (tourAt >= 0) placeTour(TOUR[tourAt].el()); });
 
+    // ---------- mutual friends: fetch / update through VRCX's own mutual graph store ----------
+    let mutualAt = null, mutRun = null; // mutRun = { kind: 'all' | 'missing', done, total, stop }
+    const mutStore = () => findStore((s) => typeof s.fetchMutualGraph === 'function');
+    const missingMutuals = () => F.filter((f) => !f.mutualsExact && !f.mutualsHidden);
+    function drawMutB() {
+        const b = root.querySelector('[data-act=mutuals]');
+        if (!mutRun) { b.className = 'btn mutB'; b.textContent = 'Update mutual friends'; return; }
+        const pc = mutRun.total ? Math.min(100, (mutRun.done / mutRun.total) * 100) : 0;
+        b.className = 'btn mutB busy';
+        b.innerHTML = `${mutRun.kind === 'all' ? 'Updating' : 'Fetching'} mutuals ${mutRun.done} / ${mutRun.total}<span class="mprog"><i style="width:${pc}%"></i></span> · Stop`;
+    }
+    function mutualsMenu() {
+        if (mutRun) { // running: the button stops it
+            if (mutRun.kind === 'all') {
+                modal(`<h3>Stop updating mutual friends?</h3><p>VRCX only saves a full update when it finishes, so stopping now keeps the previous data.</p>
+                    <div class="actions"><button class="btn" id="no">Keep going</button><button class="btn danger" id="yes">Stop</button></div>`);
+            } else {
+                modal(`<h3>Stop fetching?</h3><p>Everyone fetched so far is already saved.</p>
+                    <div class="actions"><button class="btn" id="no">Keep going</button><button class="btn danger" id="yes">Stop</button></div>`);
+            }
+            $('#no').onclick = closeModal;
+            $('#yes').onclick = () => { closeModal(); mutRun && mutRun.stop(); };
+            return;
+        }
+        const st = mutStore();
+        if (!st) {
+            modal(`<h3>Can't fetch mutual friends here</h3><p>This VRCX version doesn't expose its mutual friends fetch to scripts. Use <b>Charts → Mutual Friends</b> in VRCX instead, then press <b>Refresh</b>.</p><div class="actions"><button class="btn" id="no">OK</button></div>`);
+            $('#no').onclick = closeModal; return;
+        }
+        const miss = missingMutuals().length, all = liveFriends()?.size || F.length;
+        const mins = (n) => { const m = Math.ceil(n / 5 / 60 * 1.3); return m <= 1 ? 'About a minute' : `About ${m} minutes`; };
+        modal(`<h3>Update mutual friends</h3>
+            <p>Asks VRChat who each friend's mutual friends are, using VRCX's own fetch (the same as <b>Charts → Mutual Friends</b>, at most 5 requests a second). You can keep using VRCX while it runs.</p>
+            <p class="muted">Right now: ${F.length - miss} of ${F.length} fetched${mutualAt ? `, last updated ${fmtDate(mutualAt)}` : ''}.</p>
+            <div class="mchoice">
+              <button class="btn mutB" id="mMiss" ${miss ? '' : 'disabled'}>Fetch missing only (${miss})<small>${miss ? `Only friends who haven't been fetched yet. ${mins(miss)}. Each one is saved as soon as it's fetched.` : 'Everyone has been fetched already.'}</small></button>
+              <button class="btn" id="mAll">Update everyone (${all})<small>Refetches all friends, so counts are up to date. ${mins(all)}. Saved when it finishes; stopping keeps the old data.</small></button>
+            </div>
+            <div class="actions"><button class="btn" id="no">Cancel</button></div>`);
+        $('#no').onclick = closeModal;
+        $('#mMiss').onclick = () => { closeModal(); fetchMissingMutuals(); };
+        $('#mAll').onclick = () => { closeModal(); fetchAllMutuals(); };
+    }
+    async function fetchAllMutuals() {
+        const st = mutStore(); if (!st || mutRun) return;
+        const total = liveFriends()?.size || F.length;
+        mutRun = { kind: 'all', done: 0, total, stop: () => { try { st.requestMutualGraphCancel?.(); } catch (e) { /* ignore */ } } };
+        drawMutB();
+        const tick = setInterval(() => { if (mutRun) { mutRun.done = st.mutualGraphFetchState?.processedFriends || 0; drawMutB(); } }, 500);
+        let result = null;
+        try { result = await st.fetchMutualGraph(); } catch (e) { console.error('[orange-report] mutual fetch', e); }
+        clearInterval(tick);
+        mutRun = null; drawMutB();
+        if (!result) {
+            modal(`<h3>Mutual friends not updated</h3><p>The update was stopped, or VRCX couldn't start it. If you hide your own mutual friends on VRChat, VRCX can't fetch anyone's.</p><div class="actions"><button class="btn" id="no">OK</button></div>`);
+            $('#no').onclick = closeModal;
+        }
+        refresh(true);
+    }
+    async function fetchMissingMutuals() {
+        const st = mutStore(); if (!st || mutRun) return;
+        if (typeof st.fetchSingleFriendMutuals !== 'function') { fetchAllMutuals(); return; }
+        const list = missingMutuals();
+        let stop = false, failed = 0, hidden = 0;
+        mutRun = { kind: 'missing', done: 0, total: list.length, stop: () => { stop = true; } };
+        drawMutB();
+        for (const f of list) {
+            if (stop) break;
+            try {
+                const r = await st.fetchSingleFriendMutuals(f.id);
+                if (r?.optedOut) hidden++; else if (!r?.success) failed++;
+            } catch (e) { failed++; }
+            mutRun.done++; drawMutB();
+            await sleep(250); // stay well under VRChat's limits
+        }
+        const done = mutRun.done;
+        mutRun = null; drawMutB();
+        if (failed && failed === done) {
+            modal(`<h3>Couldn't fetch mutual friends</h3><p>VRChat didn't return any. If you hide your own mutual friends on VRChat, VRCX can't fetch anyone's.</p><div class="actions"><button class="btn" id="no">OK</button></div>`);
+            $('#no').onclick = closeModal;
+        }
+        console.log(`[orange-report] mutuals fetched for ${done - failed - hidden}, hidden ${hidden}, failed ${failed}`);
+        refresh(true);
+    }
+
     // ---------- wiring ----------
     $('.fab').onclick = show;
     overlay.onclick = (e) => { if (e.target === overlay) hide(); };
     root.querySelector('[data-act=close]').onclick = hide;
     root.querySelector('[data-act=refresh]').onclick = () => refresh();
+    root.querySelector('[data-act=mutuals]').onclick = mutualsMenu;
     root.querySelector('[data-act=unfriend]').onclick = confirmAndRun;
     root.querySelector('[data-act=reset]').onclick = resetFilters;
     root.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => (b.onclick = () => setSeg(g.dataset.for, b.dataset.v))));
