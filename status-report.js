@@ -368,6 +368,7 @@
 .mutB .mprog i{display:block;height:100%;background:#2563eb}
 .mchoice{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .mchoice button{text-align:left;padding:12px 14px;border-radius:9px;font-size:14px}
+.mchoice .mutB:not(:disabled) small{color:#dbe6ff!important}
 .mchoice button small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:3px}
 .btn{border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
@@ -643,7 +644,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     const summary = (f) => Object.entries(f.share).filter(([, v]) => v >= 0.01).sort((a, b) => b[1] - a[1]).slice(0, 2)
         .map(([st, v]) => `${LABEL[st] || st} ${Math.round(v * 100)}%`).join(' · ');
     // status colours, darkened wherever they were offline
-    const OFFLINE_DIM = 'rgba(20,20,23,.74)';
+    const OFFLINE_DIM = 'rgba(20,20,23,.5)';
     function barBackground(f, segs, t0, span, now) {
         const colours = gradient(segs.map((x) => ({ a: x.a, b: x.b, c: COLORS[x.s] && x.s !== 'unknown' ? COLORS[x.s] : UNKNOWN_BG })), t0, span, 'transparent');
         const gaps = []; let at = t0;
@@ -849,7 +850,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     function mutualCell(f) {
         if (f.mutualsExact) return `<div>${f.mutuals}</div>`;
         const known = f.mutuals ? `At least ${f.mutuals} known from your other friends' lists.` : '';
-        if (f.mutualsHidden) return `<div class="muted" title="They hide their mutual friends on VRChat, so the real number can't be fetched. ${known}">Hidden${f.mutuals ? ' · ≥ ' + f.mutuals : ''}</div>`;
+        if (f.mutualsHidden) return `<div class="muted" title="They hide their mutual friends on VRChat, so the real number can't be fetched. ${known}">Hidden</div>`;
         return `<div class="muted" title="Not fetched by VRCX yet. ${known} Use Update mutual friends at the top to fetch it.">${f.mutuals ? '≥ ' + f.mutuals : '?'}</div>`;
     }
     // share of online time in the status picked in the list (All: their current status)
@@ -1189,11 +1190,11 @@ input[type=checkbox]{accent-color:var(--danger)}
             modal(`<h3>Can't fetch mutual friends here</h3><p>This VRCX version doesn't expose its mutual friends fetch to scripts. Use <b>Charts → Mutual Friends</b> in VRCX instead, then press <b>Refresh</b>.</p><div class="actions"><button class="btn" id="no">OK</button></div>`);
             $('#no').onclick = closeModal; return;
         }
-        const miss = missingMutuals().length, all = liveFriends()?.size || F.length;
+        const miss = missingMutuals().length, hid = F.filter((f) => f.mutualsHidden).length, all = liveFriends()?.size || F.length;
         const mins = (n) => { const m = Math.ceil(n / 5 / 60 * 1.3); return m <= 1 ? 'About a minute' : `About ${m} minutes`; };
         modal(`<h3>Update mutual friends</h3>
             <p>Asks VRChat who each friend's mutual friends are, using VRCX's own fetch (the same as <b>Charts → Mutual Friends</b>, at most 5 requests a second). You can keep using VRCX while it runs.</p>
-            <p class="muted">Right now: ${F.length - miss} of ${F.length} fetched${mutualAt ? `, last updated ${fmtDate(mutualAt)}` : ''}.</p>
+            <p class="muted">Right now: ${F.filter((f) => f.mutualsExact).length} of ${F.length} fetched${hid ? `, ${hid} hide theirs` : ''}${mutualAt ? `, last updated ${fmtDate(mutualAt)}` : ''}.</p>
             <div class="mchoice">
               <button class="btn mutB" id="mMiss" ${miss ? '' : 'disabled'}>Fetch missing only (${miss})<small>${miss ? `Only friends who haven't been fetched yet. ${mins(miss)}. Each one is saved as soon as it's fetched.` : 'Everyone has been fetched already.'}</small></button>
               <button class="btn" id="mAll">Update everyone (${all})<small>Refetches all friends, so counts are up to date. ${mins(all)}. Saved when it finishes; stopping keeps the old data.</small></button>

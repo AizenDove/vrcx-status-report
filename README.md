@@ -53,9 +53,9 @@ Also:
 
 ## Screenshots
 
-Friend names are blurred in these screenshots. They were taken with VRChat's API replaced by a fake one, so nobody was actually unfriended.
+These screenshots use made-up sample friends and a fake VRChat connection, so they show no real people and nobody was unfriended.
 
-| Filter: Orange, same status 3+ months, sorted by % Orange | Ticking people to remove |
+| Filter: Orange, same status 3–6 months, sorted by % Orange | Ticking people to remove |
 |---|---|
 | ![Filters in the sidebar, active filters as pills, sorted by share of time in orange](docs/screenshots/filter.png) | ![Selecting people with checkboxes; protected people show a dash](docs/screenshots/selecting.png) |
 | **Confirmation: summary** | **Confirmation: check the list** |
@@ -64,6 +64,8 @@ Friend names are blurred in these screenshots. They were taken with VRChat's API
 | ![Progress bar at the top while unfriending](docs/screenshots/unfriending.png) | ![Report without the status history bars](docs/screenshots/nobars.png) |
 | **Tutorial: a click-through tour of every part** | **Removed** |
 | ![Tutorial highlighting the Protection options](docs/screenshots/tutorial.png) | ![Everyone removed, with Send friend request](docs/screenshots/removed.png) |
+| **Update mutual friends** | |
+| ![Choosing between fetching missing friends and updating everyone](docs/screenshots/mutuals.png) | |
 
 ## Quick start
 
