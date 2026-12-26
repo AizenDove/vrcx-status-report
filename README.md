@@ -39,7 +39,7 @@ The panel has two tabs, plus a **Tutorial** button that walks you through every 
 
 | Tab | What it does |
 |---|---|
-| **Report** | Lists every friend with the status they have set, how long it has stayed the same, the **% of time** they've spent in a status, and when they were last online. An optional coloured bar shows each friend's status history over time (hover for dates). Filter by status, **status unchanged for** and **not online for**, then tick people and unfriend them. Sort by % of time to find people who are almost always in a status; it's more reliable than how long the current status has lasted for people who switch often. |
+| **Report** | Lists every friend with the status they have set, how long it has stayed the same, the **% of their online time** they've spent in a status, and when they were last online. An optional coloured bar shows each friend's status history over time (hover for dates). Filter by status, **status unchanged for** and **not online for**, then tick people and unfriend them. Sort by % of time to find people who are almost always in a status; it's more reliable than how long the current status has lasted for people who switch often. |
 | **Removed** | Everyone who is no longer your friend, taken from VRCX's Friend Log, with a **Send friend request** button to undo a removal. |
 
 Also:
@@ -146,7 +146,7 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 | Filter | Options |
 |---|---|
 | Search | Matches display names |
-| Status | All · Blue · Green · Orange · Red, with counts. *Unknown* also appears if VRCX has never recorded a status for some friends. Counts follow the other filters. |
+| Status | All · Blue · Green · Orange · Red, with counts. *Unknown* means they haven't been online while VRCX was running yet. Counts follow the other filters. |
 | Status unchanged for | Same kind of slider: tick the box, then drag the handles, e.g. *3–6 months* or *12+ months*. Unticked means any. |
 | Not online for | Tick the box, then drag the two handles to set a range from **1** to **12+** months, e.g. *3–6 months* or *6+ months*. With the right handle at 12+ there's no upper limit. Unticked means any time. |
 | Time together | Tick the box, then drag the two handles from **0** to **100+ hours** in steps of 10, e.g. *0–10 h* or *20+ h*. Both handles at 0 means *Never met*. With the right handle at 100+ there's no upper limit. Unticked means any. |
@@ -161,7 +161,7 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 |---|---|
 | Name | Click it to open their VRCX profile. ★ marks a favorite. |
 | Duration | *Orange for at least 1 year · offline*: their status and how long it has stayed the same |
-| % of time | Share of the tracked time they've spent in the status picked in the Status list (with *All*: their current status), e.g. *82%*. The header says which status, e.g. *% Orange*. Hover for their top two statuses. |
+| % of time | Share of their **online** time they've spent in the status picked in the Status list (with *All*: their current status), e.g. *82%*. The header says which status, e.g. *% Orange*. Hover for their top two statuses and how many hours it's based on. A grey **~82%** means under 5 hours online recorded, so it can still change a lot; **?** means none yet. |
 | Last online | *Online now*, *Last online 3 months ago*, or *Not seen online since …* |
 | Time together | Total time you've spent in the same instance, e.g. *8h 7m*, or *Never met*. Hover for the last time you were together. |
 | Joins | How many different instances you've been in together |
@@ -171,7 +171,7 @@ Each row also has a **status history bar** (can be turned off under *View*). In 
 
 Click a column header to sort. Sorting by **Duration** puts the people who have had the same status longest at the top; sorting by **% of time** puts the people who spend the most time in that status at the top.
 
-The % counts from the start of VRCX's history (or their first recorded status) to now. A status stays set while someone is offline, so offline time counts toward the status they had set. Gaps in your VRCX history make it less accurate.
+The % only counts time they were **online**: someone who switches to orange and then logs off for 3 months doesn't become 75% orange. Offline stretches are darker in the history bar. It only knows about sessions while VRCX was running, so it gets more reliable the longer you use it.
 
 #### Updating mutual friends
 
@@ -212,7 +212,7 @@ Colours match VRChat's status menu:
 | 🟢 Green | Online |
 | 🟠 Orange | Ask Me |
 | 🔴 Red | Do Not Disturb |
-| ⚪ Grey | Unknown (no status recorded yet) |
+| ⚪ Grey | Unknown (not seen online yet) |
 
 In VRChat, a status is a setting that **stays set while someone is offline**. The panel filters on the status people have set, and adds *· offline* to anyone who isn't on right now.
 
@@ -233,7 +233,7 @@ VRChat doesn't publish its API limits and does monitor unusual account activity.
 
 - **History starts when your VRCX started recording.** If VRCX first saw someone already on a status, the time is shown as "at least …".
 - **VRCX only records while it's running.** A status change made while VRCX is closed is only noticed, and timed, when VRCX next sees that friend. *Last online* also uses VRChat's last-login time from VRCX's friend list, so it's usually accurate even for long absences.
-- **Unknown statuses:** VRChat only reports someone's status while they're online. Friends VRCX has never seen online have no recorded status, but still show up in the *Not online* filters.
+- **Unknown statuses:** VRChat only shows someone's status while they're online, and VRCX only writes it down when it *changes*. So Status Report also notes every online friend's status itself, once a minute while VRCX is running (stored on your PC, in VRCX's local storage). With a new or reset VRCX history most friends start as *Unknown* and fill in the first time they're online while VRCX is open. The panel doesn't need to be open.
 - **Time together only covers what VRCX logged.** The game log is recorded while VRChat and VRCX are both running, from when you started using VRCX. *Never met* means not in the same instance since then, not never.
 - **Friends only.** VRCX doesn't track non-friends, and neither does this script.
 - **Uses VRCX internals** (`custom.js`, its database bridge, its request service, its sidebar markup), not an official plugin API. A VRCX update may break part of the panel until this script is updated; VRCX itself keeps working.
