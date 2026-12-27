@@ -146,17 +146,17 @@ Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it?
 
 The panel fills the VRCX window. Pick **Simple** or **Advanced** at the top of the sidebar on the left; your choice is remembered. Switching to Simple clears the advanced filters. The filters that are on show as **pills** above the list. Click **×** on a pill to remove that filter, or **Reset all** / **Clear all** to start over.
 
-**Simple** shows Name, Availability, Time together, Joins and Mutuals, with one filter:
+**Simple** shows Name, Availability, Time together, Joins and Mutuals, with these filters:
 
 | Filter | Options |
 |---|---|
+| Search | Matches display names |
 | Availability | Tick the box, then drag the two handles from **0%** to **100%**, e.g. *0–10%*. Friends without enough data (**N/A**) are left out while it's on. |
 
 **Advanced** adds more columns and these filters:
 
 | Filter | Options |
 |---|---|
-| Search | Matches display names |
 | Status | All · Blue · Green · Orange · Red, with counts. *Unknown* means they haven't been online while VRCX was running yet. Counts follow the other filters. |
 | Status unchanged for | Same kind of slider: tick the box, then drag the handles, e.g. *3–6 months* or *12+ months*. Unticked means any. |
 | Not online for | Tick the box, then drag the two handles to set a range from **1** to **12+** months, e.g. *3–6 months* or *6+ months*. With the right handle at 12+ there's no upper limit. Unticked means any time. |

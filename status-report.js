@@ -563,6 +563,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     <aside class="filters" id="filters">
       <div class="seg modes" id="modeRow" data-for="mode"><button data-v="simple" title="Just the availability">Simple</button><button data-v="advanced" title="All filters and columns">Advanced</button></div><input type="hidden" id="mode" value="simple">
       <div class="fhead"><b>Filters</b><button class="link" data-act="reset">Reset all</button></div>
+      <input type="text" id="q" placeholder="Search name">
       ${['join'].map(sliderHtml).join('')}
       <div class="explain smp" id="explain">
         <p><b>Availability</b> is how often you can join someone <b>while they're online</b>. Offline time doesn't count. Updated once a day.</p>
@@ -574,7 +575,6 @@ input[type=checkbox]{accent-color:var(--danger)}
         <p><b>Counts as joinable:</b> Blue, or Green somewhere you can see.</p>
         <p style="margin:0"><b>Doesn't count:</b> Orange, Red, or Green in private.</p>
       </div>
-      <div class="fsec adv"><input type="text" id="q" placeholder="Search name"></div>
       <div class="fsec adv"><h4>Status</h4><div class="slist" id="chips"></div></div>
       ${['same', 'off', 'together'].map(sliderHtml).join('\n')}
       <div class="fsec adv" id="skipRow"><h4>Protection</h4>
@@ -1197,13 +1197,13 @@ input[type=checkbox]{accent-color:var(--danger)}
         { el: () => $('.tabs'), title: 'Welcome',
             text: '<p>This tour covers the mode you\'re in. Press <b>Next</b> or → to go on, <b>Back</b> or ← to go back, and <b>Esc</b> to end it.</p>' },
         { el: () => $('#modeRow'), title: 'Two modes',
-            text: '<p><b>Simple</b> shows one number per friend, their <b>Availability</b>, and one filter.</p><p><b>Advanced</b> adds more filters, more columns and protection. Switch any time, then run the tour again.</p>' },
+            text: '<p><b>Simple</b> shows one number per friend, their <b>Availability</b>, with a search and one filter.</p><p><b>Advanced</b> adds more filters, more columns and protection. Switch any time, then run the tour again.</p>' },
+        { el: () => $('#q'), title: 'Search',
+            text: '<p>Type part of a name to narrow the list. It works together with the other filters.</p>' },
         { el: () => $('#joinRow'), title: 'Availability filter',
             text: '<p>Tick the box, then drag the two handles. Try <b>0–10%</b> to find friends you can almost never join.</p><p>Friends marked <b>N/A</b> are left out while it\'s on.</p>' },
         { only: 'simple', el: () => $('#explain'), title: 'What it means',
             text: '<p>Availability is how often you can join someone while they\'re online.</p><p><b>Blue</b>, or <b>Green</b> somewhere you can see, counts as joinable. <b>Orange</b>, <b>Red</b>, or <b>Green in private</b> doesn\'t.</p>' },
-        { only: 'advanced', el: () => $('#q'), title: 'Search',
-            text: '<p>Type part of a name to narrow the list. It works together with the other filters.</p>' },
         { only: 'advanced', el: fsecOf('#chips'), title: 'Status',
             text: '<p>Click a colour to see only friends with that status. The number is how many there are.</p><p>It\'s the last status they set, even if they\'re offline now.</p>' },
         { only: 'advanced', el: () => $('#sameRow'), title: 'Status unchanged for',
@@ -1424,7 +1424,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         applyMode();
         try { localStorage.setItem('orangeReport.details', isAdvanced() ? '1' : '0'); } catch (e) { /* ignore */ }
         if (!isAdvanced()) { // don't leave filters on that can't be seen
-            filter = 'all'; $('#q').value = '';
+            filter = 'all';
             for (const k of ['same', 'off', 'together']) setRange(k, null);
             if (['pctSort', 'privSort', 'seenMs'].includes(sortKey)) { sortKey = 'join'; sortDir = -1; }
         }
