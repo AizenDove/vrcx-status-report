@@ -55,10 +55,23 @@
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // the filter sliders: months (12 = "12+"), and hours together (100 = "100+")
     const SLIDERS = {
+        join: { title: 'Join chance', lo: 0, hi: 100, step: 5, dMin: 0, dMax: 100, ticks: [0, 25, 50, 75, 100], tick: (m) => m + '%',
+            text: (r) => joinText(r) },
         same: { title: 'Status unchanged for', lo: 1, hi: 12, step: 1, dMin: 1, dMax: 12, ticks: [1, 3, 6, 9, 12], tick: (m) => (m === 12 ? '12+' : m) },
         off: { title: 'Not online for', lo: 1, hi: 12, step: 1, dMin: 1, dMax: 12, ticks: [1, 3, 6, 9, 12], tick: (m) => (m === 12 ? '12+' : m) },
         together: { title: 'Time together', lo: 0, hi: 100, step: 10, dMin: 0, dMax: 100, ticks: [0, 20, 40, 60, 80, 100], tick: (m) => (m === 100 ? '100+' : m),
             text: (r) => togetherText(r) },
+    };
+
+    const sliderHtml = (k) => {
+        const c = SLIDERS[k];
+        return `<div class="fsec off${k === 'join' ? '' : ' adv'}" id="${k}Row"><h4><label><input type="checkbox" id="${k}On"> ${c.title}</label><span class="rlabel" id="${k}Label"></span></h4>
+        ${c.hint ? `<div class="hint">${c.hint}</div>` : ''}
+        <div class="range"><div class="track"></div><div class="fill" id="${k}Fill"></div>
+          <input type="range" id="${k}Min" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMin}">
+          <input type="range" id="${k}Max" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMax}"></div>
+        <div class="ticks">${c.ticks.map((m) => `<span style="left:calc(8px + ${(m - c.lo) / (c.hi - c.lo)} * (100% - 16px))">${c.tick(m)}</span>`).join('')}</div>
+      </div>`;
     };
 
     // ======================= data =======================
@@ -82,11 +95,18 @@
     // VRCX only writes a status down when it CHANGES while VRCX is running, and only writes a session
     // when someone goes offline while VRCX is running. So once a minute, note what VRCX shows live:
     // s = status changes per friend, o = sessions still going, c = sessions cut short by closing VRCX.
+    // A session is [from, to, private?, in that place since].
     const LOG_KEY = 'orangeReport.log', LOG_GAP = 3 * 60000;
     function readLog() {
         let o = {};
         try { o = JSON.parse(localStorage.getItem(LOG_KEY) || '{}') || {}; } catch (e) { /* start over */ }
         return { s: o.s || {}, o: o.o || {}, c: o.c || {} };
+    }
+    // 1 = private, 0 = somewhere you could see, null = not known (offline, travelling)
+    // VRChat reports everyone on Orange or Red as "private", wherever they really are.
+    function isPrivate(loc) {
+        if (typeof loc !== 'string' || !loc || /^(offline|traveling)/.test(loc)) return null;
+        return /^private/.test(loc) || loc.includes('~private(') ? 1 : 0;
     }
     const isOnline = (entry) => entry?.state === 'online' || entry?.ref?.state === 'online';
     function sampleLive() {
@@ -102,7 +122,8 @@
                 if (l.at(-1)?.[1] !== st) l.push([on && !log.o[id] ? Math.max(since, l.at(-1)?.[0] || 0) : now, st]);
             }
             if (!on) { delete log.o[id]; continue; } // VRCX itself records the finished session
-            log.o[id] = [log.o[id] ? log.o[id][0] : since, now];
+            const from = log.o[id] ? log.o[id][0] : since;
+            log.o[id] = [from, now, isPrivate(ref?.location), Math.min(Math.max(Number(ref?.$location_at) || now, from), now)];
         }
         try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) { console.warn('[orange-report] could not save the status log', e); }
     }
@@ -175,12 +196,22 @@
         // when each friend was online: VRCX stores the session length on the row for going offline
         const sessions = new Map();
         const addSession = (id, a, b) => { if (!(b > a)) return; if (!sessions.has(id)) sessions.set(id, []); sessions.get(id).push([a, b]); };
-        for (const [uid, at, ms] of await sql(`SELECT user_id, created_at, time FROM "${p}_feed_online_offline" WHERE type = 'Offline'`)) {
+        // where they were: [from, to, private?]. VRCX writes a row when someone moves (with the place they
+        // left and how long they were there) and when they go offline (with the last place).
+        const places = new Map(), lastMove = new Map();
+        const addPlace = (id, a, b, k) => { if (!(b > a) || k === null || k === undefined) return; if (!places.has(id)) places.set(id, []); places.get(id).push([a, b, k]); };
+        for (const [uid, at, loc, ms, off] of await sql(`
+            SELECT user_id, created_at, previous_location, time, 0 FROM "${p}_feed_gps"
+            UNION ALL SELECT user_id, created_at, location, time, 1 FROM "${p}_feed_online_offline" WHERE type = 'Offline'
+            ORDER BY 2`)) {
             const end = ts(at), len = Number(ms);
-            if (end && len > 0) addSession(uid, end - len, end);
+            if (!end) continue;
+            if (len > 0) addPlace(uid, off ? Math.max(end - len, lastMove.get(uid) || 0) : end - len, end, isPrivate(loc));
+            if (off && len > 0) addSession(uid, end - len, end);
+            lastMove.set(uid, end);
         }
-        for (const [id, l] of Object.entries(log.c)) for (const [a, b] of l) addSession(id, a, b);
-        for (const [id, [a, b]] of Object.entries(log.o)) addSession(id, a, b);
+        for (const [id, l] of Object.entries(log.c)) for (const [a, b, k, ks] of l) { addSession(id, a, b); addPlace(id, ks, b, k); }
+        for (const [id, [a, b, k, ks]] of Object.entries(log.o)) { addSession(id, a, b); addPlace(id, ks, b, k); }
         for (const l of sessions.values()) for (const [a] of l) start = Math.min(start, a); // a session starts before the row that records it
         if (start === Infinity) start = null;
         // VRCX's game log: one row each time someone joins/leaves the instance you're in.
@@ -270,11 +301,52 @@
             f.share = {};
             for (const k in tot) f.share[k] = tot[k] / known;
             f.onlineMs = known; // online time with a known status
+            // Private time, whatever their status. open* = only while Green or Blue, where being
+            // private is their own choice (Orange and Red always look private).
+            const pv = { ms: 0, total: 0, openMs: 0, openTotal: 0 };
+            const segs = segments(f, t0, now); let upTo = 0;
+            for (const [a0, b, k] of (places.get(f.id) || []).sort((x, y) => x[0] - y[0])) {
+                const a = Math.max(a0, upTo); if (b <= a) continue;
+                upTo = b; pv.total += b - a; if (k) pv.ms += b - a;
+                for (const sg of segs) {
+                    if (sg.s !== 'active' && sg.s !== 'join me') continue;
+                    const d = Math.min(b, sg.b) - Math.max(a, sg.a);
+                    if (d > 0) { pv.openTotal += d; if (k) pv.openMs += d; }
+                }
+            }
+            f.pv = pv;
+            f.places = places.get(f.id) || [];
+            f.join = joinScore(f, segs, places.get(f.id) || []);
+            f.priv = pv.total < MIN_DATA ? -1 : Math.round((pv.ms / pv.total) * 100);
+            f.privSort = f.priv < 0 ? -2000 : pv.total < LOW_DATA ? f.priv - 1000 : f.priv;
         }
         const mutualFetched = friends.filter((f) => f.mutualsExact).length;
         let mutualAt = null;
         try { mutualAt = ts((await sql(`SELECT MAX(last_fetched_at) FROM "${p}_mutual_graph_meta"`))[0]?.[0]); } catch (e) { /* older VRCX */ }
         return { friends, start, removed, mutualFetched, mutualAt };
+    }
+
+    // ======================= join chance =======================
+    // How likely you can join this friend straight away, 0-100: the share of their online time that was
+    //   joinable:     Blue (Join Me) anywhere, or Green somewhere you can see (public, friends, group)
+    //   not joinable: Green in private, Orange or Red
+    // Every hour counts the same, however long ago: a month of each is 50%.
+    function joinScore(f, segs, places) {
+        const w = { blue: 0, open: 0, hidden: 0, closed: 0 };
+        const add = (kind, a, b) => { if (b > a) w[kind] += b - a; };
+        for (const sg of segs) for (const [a, b] of f.sessions) {
+            const x = Math.max(a, sg.a), y = Math.min(b, sg.b);
+            if (y <= x) continue;
+            if (sg.s === 'join me') add('blue', x, y);
+            else if (sg.s === 'ask me' || sg.s === 'busy') add('closed', x, y);
+            else if (sg.s === 'active') { // only counts where VRCX knows if they were in private
+                let upTo = x;
+                for (const [pa, pb, priv] of places) { const from = Math.max(pa, upTo), to = Math.min(pb, y); if (to > from) { add(priv ? 'hidden' : 'open', from, to); upTo = to; } }
+            }
+        }
+        const ms = w.blue + w.open + w.hidden + w.closed;
+        if (ms < MIN_DATA) return { pct: -1, rank: 2, ms };
+        return { pct: Math.round(((w.blue + w.open) / ms) * 100), parts: w, ms, rank: ms < LOW_DATA ? 1 : 0 };
     }
 
     // ======================= formatting =======================
@@ -340,6 +412,8 @@
 .link:hover{color:var(--fg);text-decoration:underline}
 .filters input[type=text]{width:100%}
 .fsec{margin-top:18px}
+#filters.simple .adv{display:none}
+.modes{margin-bottom:16px}
 .fsec h4{margin:0 0 8px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fsec h4 label{display:flex;gap:7px;align-items:center;cursor:pointer}
 .fsec label.opt{display:flex;gap:8px;align-items:center;color:var(--fg);font-size:13px;margin:6px 0;cursor:pointer}
@@ -394,7 +468,7 @@ input,select{font-size:13px;padding:5px 9px;border-radius:7px;border:1px solid v
 input[type=text]{flex:1;min-width:140px}
 input[type=checkbox]{accent-color:var(--danger)}
 .body{overflow:auto;flex:1}
-.row{display:grid;grid-template-columns:26px minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,.45fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,.4fr) minmax(0,.45fr);gap:4px 14px;padding:6px 18px;border-top:1px solid var(--line);align-items:center}
+.row{display:grid;grid-template-columns:26px minmax(0,1.2fr) minmax(0,.7fr) minmax(0,1.1fr) minmax(0,.45fr) minmax(0,1fr) minmax(0,.6fr) minmax(0,.4fr) minmax(0,.45fr);gap:4px 14px;padding:6px 18px;border-top:1px solid var(--line);align-items:center}
 .row.r5{grid-template-columns:26px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
 .head{position:sticky;top:0;z-index:1;background:var(--bg);font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;border-top:0}
 .head div{cursor:pointer;user-select:none}
@@ -433,23 +507,30 @@ input[type=checkbox]{accent-color:var(--danger)}
 .box input[type=text]{width:100%;margin-top:6px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0}.prog div{height:100%;background:var(--danger);width:0}
-.tl{position:relative;height:12px;cursor:crosshair;grid-column:2/-1}
-.tl .st{position:absolute;inset:3px 0;border-radius:3px;opacity:.7}
-.tl:hover .st{opacity:1}
-.row .axis{grid-column:2/-1;margin-top:2px}
+.tl{display:flex;align-items:center;gap:12px;grid-column:2/-1}
+.hist{position:relative;flex:1;min-width:0;height:16px;cursor:crosshair}
+.hist .st{position:absolute;left:0;right:0;bottom:0;height:5px;border-radius:0 0 3px 3px;opacity:.75}
+.hist .up{position:absolute;left:0;right:0;top:0;bottom:5px;border-radius:3px 3px 0 0;opacity:.75}
+.hist:hover .st,.hist:hover .up{opacity:1}
+.pn{flex:0 0 88px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row .tlh{grid-column:2/-1}
 .row:not(.head):hover{background:rgba(255,255,255,.035)}
 .pcell{white-space:nowrap;font-variant-numeric:tabular-nums}
 /* wide windows: everything on one line, details packed on the left, the history bar fills the rest */
 #list{container-type:inline-size}
-#list.nobars .tl,#list.nobars .axis{display:none}
+#list.nobars .hist{display:none}
+#list.simple .row{grid-template-columns:26px minmax(0,1.2fr) minmax(0,1.5fr) minmax(0,.7fr) minmax(0,.4fr) minmax(0,.5fr);padding:8px 18px}
+.jc{display:flex;align-items:center;gap:9px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.jcb{flex:0 1 46px;min-width:0;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.jcb i{display:block;height:100%}
+#list.simple .jcb{flex-basis:190px;height:9px;border-radius:5px}
+#list.simple .jc b{font-size:15px}
+.jc.muted .jcb{opacity:.55}
 @container (min-width:1250px){
-  .row:not(.r5){grid-template-columns:26px minmax(120px,1.3fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(150px,1.3fr) minmax(90px,.75fr) minmax(46px,.35fr) minmax(64px,.45fr) 25%;gap:4px 18px}
-  #list.nobars .row:not(.r5){grid-template-columns:26px minmax(120px,1.3fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(150px,1.3fr) minmax(90px,.75fr) minmax(46px,.35fr) minmax(64px,.45fr)}
-  .row .tl,.row .axis{grid-column:auto;margin-top:0}
+  #list:not(.simple) .row:not(.r5){grid-template-columns:26px minmax(120px,1.2fr) minmax(100px,.65fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(140px,1.1fr) minmax(90px,.7fr) minmax(46px,.35fr) minmax(64px,.45fr) 28%;gap:4px 18px}
+  #list.nobars:not(.simple) .row:not(.r5){grid-template-columns:26px minmax(120px,1.2fr) minmax(100px,.65fr) minmax(150px,1.5fr) minmax(56px,.45fr) minmax(150px,1.3fr) minmax(90px,.75fr) minmax(46px,.35fr) minmax(64px,.45fr) minmax(92px,.55fr)}
+  .row .tl,.row .tlh{grid-column:auto}
 }
-.axis{position:relative;height:16px;font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0}
-.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.axis span::before{content:"";position:absolute;left:50%;top:15px;width:1px;height:6px;background:var(--line)}
+
 .sum{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
 .sum b{color:var(--fg)}
 .pbar{flex:0 0 46px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%}
@@ -469,22 +550,18 @@ input[type=checkbox]{accent-color:var(--danger)}
   </div>
   <div class="main">
     <aside class="filters" id="filters">
+      <div class="seg modes" id="modeRow" data-for="mode"><button data-v="simple" title="Just the join chance">Simple</button><button data-v="advanced" title="All filters and columns">Advanced</button></div><input type="hidden" id="mode" value="simple">
       <div class="fhead"><b>Filters</b><button class="link" data-act="reset">Reset all</button></div>
-      <input type="text" id="q" placeholder="Search name">
-      <div class="fsec"><h4>Status</h4><div class="slist" id="chips"></div></div>
-      ${Object.entries(SLIDERS).map(([k, c]) => `<div class="fsec off" id="${k}Row"><h4><label><input type="checkbox" id="${k}On"> ${c.title}</label><span class="rlabel" id="${k}Label"></span></h4>
-        ${c.hint ? `<div class="hint">${c.hint}</div>` : ''}
-        <div class="range"><div class="track"></div><div class="fill" id="${k}Fill"></div>
-          <input type="range" id="${k}Min" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMin}">
-          <input type="range" id="${k}Max" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${c.dMax}"></div>
-        <div class="ticks">${c.ticks.map((m) => `<span style="left:calc(8px + ${(m - c.lo) / (c.hi - c.lo)} * (100% - 16px))">${c.tick(m)}</span>`).join('')}</div>
-      </div>`).join('\n')}
-      <div class="fsec" id="skipRow"><h4>Protection</h4>
+      ${['join'].map(sliderHtml).join('')}
+      <div class="fsec adv"><input type="text" id="q" placeholder="Search name"></div>
+      <div class="fsec adv"><h4>Status</h4><div class="slist" id="chips"></div></div>
+      ${['same', 'off', 'together'].map(sliderHtml).join('\n')}
+      <div class="fsec adv" id="skipRow"><h4>Protection</h4>
         <label class="opt" title="Their status has mostly stayed the same only because they've been offline since setting it, e.g. orange for 3 months and offline for 3 months: they likely just forgot to change it before logging off"><input type="checkbox" id="skipStale" checked> Never select anyone who went offline with that status</label>
         <label class="opt"><input type="checkbox" id="skipFav" checked> Never select favorites</label>
         <label class="opt"><input type="checkbox" id="skipOnline" checked> Never select anyone online now</label>
       </div>
-      <div class="fsec" id="viewRow"><h4>View</h4>
+      <div class="fsec adv" id="viewRow"><h4>View</h4>
         <label class="opt"><input type="checkbox" id="showBars" checked> Show status history bars</label>
       </div>
     </aside>
@@ -516,7 +593,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     const $ = (s) => root.querySelector(s);
     const overlay = $('.overlay');
     let F = [], R = [], start = null, loaded = false, tab = 'report';
-    let filter = 'all', sortKey = 'sinceMs', sortDir = -1;
+    let filter = 'all', sortKey = 'join', sortDir = -1, loadedAt = Date.now();
     const selected = new Set(); // opt-in: nobody is ticked until you tick them
     let running = false;
 
@@ -539,7 +616,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         try {
             let mutualFetched;
             ({ friends: F, start, removed: R, mutualFetched, mutualAt } = await load());
-            loaded = true;
+            loaded = true; loadedAt = Date.now();
             $('#sub').textContent = `${F.length} friends` + (start ? ` · VRCX history starts ${fmtDate(start)}, so older status times are "at least"` : '')
                 + ` · mutuals fetched for ${mutualFetched} of ${F.length} friends` + (mutualAt ? `, last updated ${fmtDate(mutualAt)}` : '');
             drawMutB();
@@ -551,6 +628,7 @@ input[type=checkbox]{accent-color:var(--danger)}
             $('#list .msg').textContent = 'Could not read VRCX data: ' + (e?.message || e);
         }
     }
+    const isAdvanced = () => $('#mode').value === 'advanced';
     function setTab(t) {
         tab = t;
         if (!running) selected.clear(); // each tab starts with nobody selected
@@ -652,14 +730,27 @@ input[type=checkbox]{accent-color:var(--danger)}
         if (at < now) gaps.push({ a: at, b: now, c: OFFLINE_DIM });
         return `${gradient(gaps, t0, span, 'transparent')}, ${colours}`;
     }
+    // the tall part: only while they were online somewhere you could see
+    function barVisible(f, segs, t0, span) {
+        const parts = [];
+        for (const [a, b] of mergeRanges(f.places.filter((x) => x[2] === 0).map(([a, b]) => [a, b]), span / 500)) {
+            for (const x of segs) {
+                const from = Math.max(a, x.a), to = Math.min(b, x.b);
+                if (to > from) parts.push({ a: from, b: to, c: COLORS[x.s] && x.s !== 'unknown' ? COLORS[x.s] : UNKNOWN_BG });
+            }
+        }
+        return parts.length ? gradient(parts, t0, span, 'transparent') : 'none';
+    }
     function showTip(e, f, segs, t0, span) {
         const rect = e.currentTarget.getBoundingClientRect();
         const t = t0 + ((e.clientX - rect.left) / rect.width) * span;
         const seg = segs.find((s) => t >= s.a && t <= s.b);
         const on = f.sessions.some(([a, b]) => t >= a - span / 500 && t <= b + span / 500);
+        const pl = f.places.find(([a, b]) => t >= a - span / 500 && t <= b + span / 500);
+        const where = !on ? 'Not recorded online then' : !pl ? 'Online, place not known' : pl[2] ? 'Online, in private' : 'Online, somewhere you could see';
         const tip = $('#tip');
         tip.innerHTML = `<b>${esc(f.name)}</b><br>${esc(fmtDate(t))}` +
-            (seg ? `<br><span class="dot" style="background:${COLORS[seg.s] || UNKNOWN_BG}"></span> ${esc(LABEL[seg.s] || seg.s)}: ${esc(fmtDate(seg.a))} – ${seg.b >= Date.now() - 60000 ? 'now' : esc(fmtDate(seg.b))} (${ago(seg.b - seg.a)})<br><span class="muted">${on ? 'Online around then' : 'Not recorded online then'}</span>` : '');
+            (seg ? `<br><span class="dot" style="background:${COLORS[seg.s] || UNKNOWN_BG}"></span> ${esc(LABEL[seg.s] || seg.s)}: ${esc(fmtDate(seg.a))} – ${seg.b >= Date.now() - 60000 ? 'now' : esc(fmtDate(seg.b))} (${ago(seg.b - seg.a)})<br><span class="muted">${where}</span>` : '');
         tip.style.display = 'block';
         const panel = root.querySelector('.panel').getBoundingClientRect();
         tip.style.left = Math.min(e.clientX + 14, panel.right - 290) + 'px';
@@ -694,6 +785,8 @@ input[type=checkbox]{accent-color:var(--danger)}
     // the filters that are on, as removable pills above the list
     function drawPills() {
         const pills = [];
+        const jr = joinRange();
+        if (jr) pills.push([`Join chance: ${joinText(jr)}`, () => setRange('join', null)]);
         if (filter !== 'all') pills.push([`Status: ${FILTER_LABEL[filter]}`, () => { filter = 'all'; }]);
         const same = sameRange();
         if (same) pills.push([`Same status for ${offlineText(same)}`, () => setRange('same', null)]);
@@ -704,7 +797,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         const q = $('#q').value.trim();
         if (q) pills.push([`Name: “${q}”`, () => { $('#q').value = ''; }]);
         const box = $('#pills'); box.innerHTML = '';
-        if (!pills.length) { box.innerHTML = '<span class="muted">No filters. Pick some on the left to find people to remove.</span>'; return; }
+        if (!pills.length) { box.innerHTML = '<span class="muted">' + (isAdvanced() ? 'No filters. Pick some on the left to find people to remove.' : 'Everyone is shown. Use the join chance filter on the left to narrow it down.') + '</span>'; return; }
         for (const [label, clear] of pills) {
             const el = document.createElement('span'); el.className = 'pill';
             el.textContent = label;
@@ -719,9 +812,11 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
     function resetFilters() {
         filter = 'all'; $('#q').value = '';
-        setOffline(null); setRange('same', null); setRange('together', null); drawChips(); draw(); refresh(true);
+        for (const k of Object.keys(SLIDERS)) setRange(k, null); drawChips(); draw(); refresh(true);
     }
     function sorter(key, dir) {
+        // join chance: solid scores first, then low data, then unknown, whichever way it's sorted
+        if (key === 'join') return (a, b) => a.join.rank - b.join.rank || (a.join.pct - b.join.pct) * dir || a.seenMs - b.seenMs;
         return (a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' ? x.localeCompare(y) : (x > y) - (x < y)) * dir; };
     }
     function header(cols, key, dir, onSort, extra) {
@@ -754,10 +849,11 @@ input[type=checkbox]{accent-color:var(--danger)}
     const inRange = (ms, r) => !r || (ms > r.min * MONTH && (r.max === 12 || ms <= (r.max + 1) * MONTH));
     const offlineRange = () => monthRange('off');
     const sameRange = () => monthRange('same');
-    const LOW_DATA = 5 * 3600000; // under 5 hours online recorded: the % is shown, but greyed out
+    const MIN_DATA = 3600000; // under 1 hour online recorded: N/A instead of a %
+    const LOW_DATA = 5 * 3600000; // under 5 hours: the % is shown, but greyed out
     // share of online time in the status picked in the list (All: their current status), 0-100, or null if unknown
     function shareOf(f, st = filter) {
-        if (f.onlineMs < 60000) return null;
+        if (f.onlineMs < MIN_DATA) return null;
         return Math.round(((st === 'all' ? f.share[f.status] : f.share[st]) || 0) * 100);
     }
     function offlineText(r) {
@@ -781,6 +877,9 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
     // Time together slider: null when off, else {min, max} in hours; max 100 means "100+" (no upper limit)
     const togetherRange = () => monthRange('together');
+    // Join chance slider: null when off or covering everything, else {min, max} in percent
+    const joinRange = () => { const r = monthRange('join'); return r && (r.min > 0 || r.max < 100) ? r : null; };
+    const joinText = (r) => (r.min === 0 && r.max === 100 ? 'Any' : r.min === r.max ? `${r.min}%` : `${r.min}–${r.max}%`);
     function togetherText(r) {
         if (r.max === 0) return 'Never met';
         if (r.max === 100) return r.min === 0 ? 'Any' : `${r.min}+ h`;
@@ -789,8 +888,9 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
     // search + last-online + same-status filters (everything except the status button)
     function passesOther(f) {
-        const q = $('#q').value.toLowerCase(), off = offlineRange(), same = sameRange();
-        return (!q || f.name.toLowerCase().includes(q))
+        const q = $('#q').value.toLowerCase(), off = offlineRange(), same = sameRange(), jr = joinRange();
+        return (!jr || (f.join.pct >= jr.min && f.join.pct <= jr.max && f.join.pct >= 0))
+            && (!q || f.name.toLowerCase().includes(q))
             && inRange(f.seenMs, off)
             && inRange(f.sinceMs, same)
             && passesTogether(f);
@@ -825,7 +925,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         const c0 = document.createElement('div');
         if (selectable && skipped(f)) {
             c0.innerHTML = '<span class="muted">–</span>';
-            c0.title = `Protected (${protectReason(f)}). Untick the option under Protection to allow selecting.`;
+            c0.title = `Protected (${protectReason(f)}). ${isAdvanced() ? 'Untick the option' : 'Switch to Advanced and untick it'} under Protection to allow selecting.`;
         } else if (selectable) {
             const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = selected.has(f.id);
             cb.onchange = () => { cb.checked ? selected.add(f.id) : selected.delete(f.id); updateCount(); };
@@ -833,15 +933,19 @@ input[type=checkbox]{accent-color:var(--danger)}
         }
         r.appendChild(c0);
         r.appendChild(nameCell(f));
-        r.insertAdjacentHTML('beforeend', `<div>${statusPhrase(f)}</div>${pctCell(f)}<div>${seenPhrase(f)}</div>${togetherCells(f)}${mutualCell(f)}`);
-        // status history bar: last column in wide windows, under the row in narrow ones
+        const details = isAdvanced();
+        r.insertAdjacentHTML('beforeend', joinCell(f) + (details ? `<div>${statusPhrase(f)}</div>${pctCell(f)}<div>${seenPhrase(f)}</div>` : '') + `${togetherCells(f)}${mutualCell(f)}`);
+        if (!details) return r;
+        // history bar with the private share: last column in wide windows, under the row in narrow ones
         const { t0, span, now } = tl;
         const segs = segments(f, t0, now);
         const bar = document.createElement('div'); bar.className = 'tl';
-        bar.innerHTML = '<div class="st"></div>';
-        bar.firstChild.style.background = barBackground(f, segs, t0, span, now);
-        bar.onmousemove = (e) => showTip(e, f, segs, t0, span);
-        bar.onmouseleave = () => { $('#tip').style.display = 'none'; };
+        bar.innerHTML = `<div class="hist"><div class="up"></div><div class="st"></div></div>${privText(f)}`;
+        const hist = bar.firstChild;
+        hist.firstChild.style.background = barVisible(f, segs, t0, span);
+        hist.lastChild.style.background = barBackground(f, segs, t0, span, now);
+        hist.onmousemove = (e) => showTip(e, f, segs, t0, span);
+        hist.onmouseleave = () => { $('#tip').style.display = 'none'; };
         r.appendChild(bar);
         return r;
     }
@@ -855,48 +959,45 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
     // share of online time in the status picked in the list (All: their current status)
     function pctCell(f) {
-        if (f.pct < 0) return '<div class="muted" title="No online time recorded yet">?</div>';
+        if (f.pct < 0) return naCell(f.onlineMs);
         const low = f.onlineMs < LOW_DATA;
         return `<div class="pcell${f.pct && !low ? '' : ' muted'}" title="While online: ${esc(summary(f))} (from ${fmtTogether(f.onlineMs)} online)${low ? '. Low data: under 5 hours recorded, so this can still change a lot' : ''}">${low ? '~' : ''}${f.pct}%</div>`;
     }
-    // the time axis shared by every history bar
-    let tl = { t0: 0, span: 1, now: 0 };
-    function axisRow() {
-        const { t0, span, now } = tl;
-        const axis = document.createElement('div'); axis.className = 'axis';
-        const d = new Date(t0); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1);
-        if (now - t0 < 60 * DAY) {
-            const step = [1 / 8, 1 / 4, 1, 2, 3, 7, 14].find((x) => span / DAY / x <= 9) * DAY;
-            const day0 = new Date(t0); day0.setHours(0, 0, 0, 0);
-            for (let t = day0.getTime(); t < now; t += step) {
-                if (t < t0) continue;
-                const sp = document.createElement('span'); sp.style.left = ((t - t0) / span) * 100 + '%';
-                sp.textContent = step < DAY && new Date(t).getHours() ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-                axis.appendChild(sp);
-            }
-            return axis;
-        }
-        const months = []; for (; d.getTime() < now; d.setMonth(d.getMonth() + 1)) months.push(d.getTime());
-        const every = Math.ceil(months.length / 10);
-        months.forEach((m, i) => {
-            if (i % every) return;
-            const sp = document.createElement('span'); sp.style.left = ((m - t0) / span) * 100 + '%';
-            const md = new Date(m);
-            sp.textContent = md.toLocaleDateString(undefined, { month: 'short' }) + (md.getMonth() === 0 || i === 0 ? ` '${String(md.getFullYear()).slice(2)}` : '');
-            axis.appendChild(sp);
-        });
-        return axis;
+    const naTip = (ms) => `Not enough data: ${ms < 60000 ? 'no' : fmtTogether(ms)} online time recorded. Shown from 1 hour.`;
+    const naCell = (ms) => `<div class="muted" title="${naTip(ms)}">N/A</div>`;
+    function joinCell(f) {
+        const j = f.join;
+        if (j.pct < 0) return naCell(j.ms);
+        const p = j.parts, low = j.rank === 1;
+        const tip = `Joinable for ${fmtTogether(p.blue + p.open)} of ${fmtTogether(j.ms)} online.\n`
+            + `Joinable: Blue ${fmtTogether(p.blue)}, Green ${fmtTogether(p.open)}\nNot joinable: Green in private ${fmtTogether(p.hidden)}, Orange or Red ${fmtTogether(p.closed)}${low ? '\n' : ''}`
+            + `${low ? 'Low data: under 5 hours, so this can still change a lot.' : ''}`;
+        const c = j.pct >= 60 ? COLORS.active : j.pct >= 30 ? '#e8c234' : COLORS.busy;
+        return `<div class="jc${low ? ' muted' : ''}" title="${esc(tip)}"><span class="jcb"><i style="width:${j.pct}%;background:${c}"></i></span><b>${low ? '~' : ''}${j.pct}%</b></div>`;
     }
+    // share of online time in private, at the end of the history bar
+    function privText(f) {
+        if (f.priv < 0) return `<span class="pn muted" title="${naTip(f.pv.total)}">N/A</span>`;
+        const { total, openMs, openTotal } = f.pv, low = total < LOW_DATA;
+        const tip = `In private for ${f.priv}% of ${fmtTogether(total)} online. `
+            + (openTotal >= 60000 ? `While Green or Blue: ${Math.round((openMs / openTotal) * 100)}% of ${fmtTogether(openTotal)}. ` : 'No time on Green or Blue recorded. ')
+            + 'VRChat always shows people on Orange or Red as private, wherever they are.'
+            + (low ? ' Low data: under 5 hours recorded, so this can still change a lot.' : '');
+        return `<span class="pn${low ? ' muted' : ''}" title="${esc(tip)}">${low ? '~' : ''}${f.priv}% private</span>`;
+    }
+    // the time range shared by every history bar
+    let tl = { t0: 0, span: 1, now: 0 };
     function renderReport() {
-        const now = Date.now(), t0 = start || now - 365 * DAY;
-        tl = { t0, now, span: Math.max(now - t0, DAY) };
+        const now = loadedAt, t0 = start || now - 365 * DAY;
+        tl = { t0, now, span: Math.max(now - t0, 3600000) };
         const rows = reportMatches().sort(sorter(sortKey, sortDir));
         const selectable = reportFiltered();
-        const L = $('#list'); L.className = 'body' + ($('#showBars').checked ? '' : ' nobars'); L.innerHTML = '';
-        L.appendChild(header([['name', `Name · ${rows.length} shown`], ['sinceMs', 'Duration'], ['pctSort', filter === 'all' ? '% of time' : `% ${FILTER_LABEL[filter]}`], ['seenMs', 'Last online'], ['togetherMs', 'Time together'], ['joins', 'Joins'], ['mutuals', 'Mutuals']],
-            sortKey, sortDir, (k) => { sortDir = sortKey === k ? -sortDir : (k === 'name' || k === 'text' ? 1 : -1); sortKey = k; renderReport(); },
+        const L = $('#list'); L.className = 'body' + ($('#showBars').checked ? '' : ' nobars') + (isAdvanced() ? '' : ' simple'); L.innerHTML = '';
+        const details = isAdvanced();
+        L.appendChild(header([['name', `Name · ${rows.length} shown`], ['join', 'Join chance'], ...(!details ? [] : [['sinceMs', 'Duration'], ['pctSort', filter === 'all' ? '% of time' : `% ${FILTER_LABEL[filter]}`], ['seenMs', 'Last online']]), ['togetherMs', 'Time together'], ['joins', 'Joins'], ['mutuals', 'Mutuals'], ...(details ? [['privSort', $('#showBars').checked ? 'History · private' : 'Private']] : [])],
+            sortKey, sortDir, (k) => { sortDir = sortKey === k ? -sortDir : (k === 'name' ? 1 : -1); sortKey = k; renderReport(); },
             document.createElement('div')));
-        L.lastChild.appendChild(axisRow());
+        if (details) L.lastChild.lastChild.classList.add('tlh');
         const frag = document.createDocumentFragment();
         for (const f of rows) frag.appendChild(buildRow(f, selectable));
         L.appendChild(frag);
@@ -906,6 +1007,8 @@ input[type=checkbox]{accent-color:var(--danger)}
 
     function filterText() {
         const parts = [];
+        const jr = joinRange();
+        if (jr) parts.push(`join chance ${joinText(jr)}`);
         const off = offlineRange(), same = sameRange(), q = $('#q').value.trim();
         if (filter !== 'all') parts.push(`status ${FILTER_LABEL[filter] || filter}`);
         if (same) parts.push(`same status for ${offlineText(same)}`);
@@ -1064,29 +1167,36 @@ input[type=checkbox]{accent-color:var(--danger)}
 
     // ---------- tutorial: highlight one part of the panel at a time ----------
     const fsecOf = (sel) => () => $(sel)?.closest('.fsec');
-    const TOUR = [
+    // only: 'simple' or 'advanced' = shown in that mode's tour, none = both
+    const TOUR_ALL = [
         { el: () => $('.tabs'), title: 'Welcome',
             text: '<p>This short tour shows what each part of the panel does. Click <b>Next</b> (or press →) to go on, <b>Back</b> (←) to go back, and <b>End tour</b> (Esc) to stop at any time.</p><p><b>Report</b> is where you find and remove people. <b>Removed</b> lists everyone who is no longer your friend.</p>' },
-        { el: () => $('#q'), title: 'Search',
+        { el: () => $('#modeRow'), title: 'Simple and Advanced',
+            text: '<p><b>Simple</b> shows one number per friend, the <b>join chance</b>, and one filter for it.</p><p><b>Advanced</b> adds every other filter (status, durations, time together, protection) and columns like duration, last online and the history bar.</p><p>This tour covers the mode you\'re in. Switch and run it again to see the other one.</p>' },
+        { el: () => $('#joinRow'), title: 'Join chance filter',
+            text: '<p>Tick the box, then drag the two handles to keep only friends in that range. <b>0–10%</b> finds people you can almost never join; <b>80–100%</b> finds people you nearly always can.</p><p>Friends without enough data (<b>N/A</b>) are left out while it\'s on.</p>' },
+        { only: 'advanced', el: () => $('#q'), title: 'Search',
             text: '<p>Type part of a name to only show matching friends. It works together with every other filter.</p>' },
-        { el: fsecOf('#chips'), title: 'Status',
+        { only: 'advanced', el: fsecOf('#chips'), title: 'Status',
             text: '<p>Pick which status to look at: <b>Blue</b> (Join Me), <b>Green</b> (Online), <b>Orange</b> (Ask Me) or <b>Red</b> (Do Not Disturb). <b>All</b> shows everyone.</p><p>This is the status they have <i>set</i>, even while offline. The number is how many friends match with your other filters.</p>' },
-        { el: () => $('#sameRow'), title: 'Status unchanged for',
+        { only: 'advanced', el: () => $('#sameRow'), title: 'Status unchanged for',
             text: '<p>Tick the box, then drag the two handles to keep only friends whose status hasn\'t changed for that many months, e.g. <b>3–6 months</b>.</p><p>With the right handle at <b>12+</b> there\'s no upper limit.</p>' },
-        { el: () => $('#offRow'), title: 'Not online for',
+        { only: 'advanced', el: () => $('#offRow'), title: 'Not online for',
             text: '<p>The same kind of slider, for how long since they were last online. Use it to find inactive friends, e.g. <b>6+ months</b>.</p>' },
-        { el: () => $('#togetherRow'), title: 'Time together',
+        { only: 'advanced', el: () => $('#togetherRow'), title: 'Time together',
             text: '<p>From VRCX\'s game log: how long you\'ve been in the same instance as them. Tick the box, then drag the handles from <b>0</b> to <b>100+ hours</b>, in steps of 10.</p><p>Both handles at <b>0</b> means <b>Never met</b>; <b>0–10 h</b> keeps people you\'ve barely spent time with.</p>' },
-        { el: () => $('#skipRow'), title: 'Protection',
+        { only: 'advanced', el: () => $('#skipRow'), title: 'Protection',
             text: '<p>Protected friends still show in the list, but with a dash instead of a checkbox, so they can\'t be selected. Hover the dash to see why.</p><p><b>Went offline with that status</b> protects people who only look orange because they logged off with it (e.g. orange for 3 months, offline for 3 months). Untick it when cleaning up friends who haven\'t been online for months.</p>' },
-        { el: () => $('#viewRow'), title: 'View',
-            text: '<p>Turn the coloured status history bars on or off. Parts where they were offline are darker. The <b>%</b> column stays either way.</p>' },
+        { only: 'advanced', el: () => $('#viewRow'), title: 'View',
+            text: '<p>In the <b>history bar</b>, the colour is their status. It\'s <b>tall</b> where you could see them, <b>low</b> where they were in private, and dim where they were offline. You can turn it off here. The <b>%</b> column stays either way.</p>' },
         { el: () => $('#pills'), title: 'Active filters',
             text: '<p>Every filter that\'s on shows here. Click <b>×</b> to remove one, or <b>Clear all</b> (or <b>Reset all</b> in the sidebar) to start over.</p>' },
-        { el: () => $('#list .row.head'), title: 'Columns and sorting',
-            text: '<p>Click a column header to sort by it; click again to reverse.</p><p><b>Duration</b>: their status and how long it has stayed the same. <b>%</b>: how much of their <i>online</i> time they spent in the status you picked, more reliable for people who switch often. A grey <b>~</b> means under 5 hours recorded, <b>?</b> means none yet. <b>Last online</b>, <b>Time together</b>, <b>Joins</b> and <b>Mutuals</b> come from VRCX.</p>' },
+        { el: () => $('#list .row.head'), title: 'Join chance',
+            text: '<p>How likely you can join someone straight away, from the time they were <i>online</i>.</p><p><b>Joinable:</b> Blue anywhere, or Green in a place you can see (public, friends, group).<br><b>Not joinable:</b> Orange, Red, or Green in private.</p><p>All time counts the same: a month of each is <b>50%</b>. A grey <b>~</b> means under 5 hours recorded, <b>N/A</b> means under 1 hour. Hover a score to see the hours.</p><p>Click any column header to sort; click again to reverse.</p>' },
+        { only: 'advanced', el: () => $('#list .row.head'), title: 'The other columns',
+            text: '<p><b>Duration</b>: their status and how long it has stayed the same.<br><b>%</b>: how much of their online time they spent in the status you picked.<br><b>History · private</b>: their status over time, and how much of their online time was in private.</p><p><b>Last online</b>, <b>Time together</b>, <b>Joins</b> and <b>Mutuals</b> come from VRCX.</p>' },
         { el: () => checkboxColumn(), title: 'Tick who to remove',
-            text: '<p>Nothing is ticked to start. Tick the box in front of each person you want to remove.</p><p>A dash instead of a box means they\'re protected (see Protection). Hover the dash to see why.</p>' },
+            text: '<p>Nothing is ticked to start. Tick the box in front of each person you want to remove.</p><p>A dash instead of a box means they\'re protected: favorites, anyone online now, and people who went offline with the status they still have. Hover the dash to see why. You can change this under <b>Protection</b> in Advanced.</p>' },
         { el: () => $('#cBar'), title: 'Select all and the count',
             text: '<p><b>Select all</b> ticks everyone currently shown (protected people are skipped); <b>Select none</b> clears it. On the left you can see how many are ticked.</p>' },
         { el: () => $('[data-act=unfriend]'), title: 'Unfriend',
@@ -1110,11 +1220,12 @@ input[type=checkbox]{accent-color:var(--danger)}
             },
         };
     }
-    let tourAt = -1;
+    let tourAt = -1, TOUR = TOUR_ALL;
     function startTour() {
         if (running) return;
         closeModal();
         if (tab !== 'report') setTab('report');
+        TOUR = TOUR_ALL.filter((x) => !x.only || x.only === $('#mode').value);
         $('#tourBlock').style.display = 'block'; // clicks go to the tour, not the panel underneath
         tourGo(0);
     }
@@ -1274,7 +1385,21 @@ input[type=checkbox]{accent-color:var(--danger)}
     ['#skipFav', '#skipOnline', '#skipStale'].forEach((s) => ($(s).onchange = () => renderReport()));
     // history bars on/off, remembered
     try { $('#showBars').checked = localStorage.getItem('orangeReport.bars') !== '0'; } catch (e) { /* ignore */ }
-    const applyBars = () => { $('#list').classList.toggle('nobars', !$('#showBars').checked); };
+    const applyBars = () => { if (loaded && tab === 'report') renderReport(); };
+    // Simple (join chance only) or Advanced (every filter and column), remembered
+    try { if (localStorage.getItem('orangeReport.details') === '1') $('#mode').value = 'advanced'; } catch (e) { /* ignore */ }
+    const applyMode = () => { $('#filters').classList.toggle('simple', !isAdvanced()); syncSegs(); };
+    $('#mode').onchange = () => {
+        applyMode();
+        try { localStorage.setItem('orangeReport.details', isAdvanced() ? '1' : '0'); } catch (e) { /* ignore */ }
+        if (!isAdvanced()) { // don't leave filters on that can't be seen
+            filter = 'all'; $('#q').value = '';
+            for (const k of ['same', 'off', 'together']) setRange(k, null);
+            if (['sinceMs', 'pctSort', 'privSort', 'seenMs'].includes(sortKey)) { sortKey = 'join'; sortDir = -1; }
+        }
+        selected.clear(); drawChips(); draw();
+    };
+    applyMode();
     $('#showBars').onchange = () => { applyBars(); try { localStorage.setItem('orangeReport.bars', $('#showBars').checked ? '1' : '0'); } catch (e) { /* ignore */ } };
     applyBars();
     state.key = (e) => {

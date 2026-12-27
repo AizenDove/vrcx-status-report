@@ -39,7 +39,7 @@ The panel has two tabs, plus a **Tutorial** button that walks you through every 
 
 | Tab | What it does |
 |---|---|
-| **Report** | Lists every friend with the status they have set, how long it has stayed the same, the **% of their online time** they've spent in a status, and when they were last online. An optional coloured bar shows each friend's status history over time (hover for dates). Filter by status, **status unchanged for** and **not online for**, then tick people and unfriend them. Sort by % of time to find people who are almost always in a status; it's more reliable than how long the current status has lasted for people who switch often. |
+| **Report** | Lists every friend so you can find, tick and unfriend people. It has two modes: **Simple** shows one **join chance** % per friend with a filter for it, and **Advanced** adds every other filter and column (status, how long it has stayed the same, last online, time together, private time and a status history bar). |
 | **Removed** | Everyone who is no longer your friend, taken from VRCX's Friend Log, with a **Send friend request** button to undo a removal. |
 
 Also:
@@ -55,28 +55,28 @@ Also:
 
 These screenshots use made-up sample friends and a fake VRChat connection, so they show no real people and nobody was unfriended.
 
-| Filter: Orange, same status 3–6 months, sorted by % Orange | Ticking people to remove |
+| **Simple: filter by join chance** | **Ticking people to remove** |
 |---|---|
-| ![Filters in the sidebar, active filters as pills, sorted by share of time in orange](docs/screenshots/filter.png) | ![Selecting people with checkboxes; protected people show a dash](docs/screenshots/selecting.png) |
+| ![Simple mode with the join chance filter set to 0-20%](docs/screenshots/filter.png) | ![Selecting people with checkboxes; protected people show a dash](docs/screenshots/selecting.png) |
+| **Advanced: every column and the history bar** | **Advanced: Orange, same status for 3–6 months** |
+| ![Advanced mode with duration, last online and the history bar](docs/screenshots/advanced.png) | ![Advanced filters in the sidebar, active filters as pills](docs/screenshots/advanced-filter.png) |
 | **Confirmation: summary** | **Confirmation: check the list** |
 | ![First confirmation step](docs/screenshots/confirm-step1.png) | ![Second confirmation step listing who will be removed](docs/screenshots/confirm-step2.png) |
-| **Unfriending runs in a bar at the top; the panel stays usable** | **History bars turned off: columns use the full width** |
-| ![Progress bar at the top while unfriending](docs/screenshots/unfriending.png) | ![Report without the status history bars](docs/screenshots/nobars.png) |
-| **Tutorial: a click-through tour of every part** | **Removed** |
-| ![Tutorial highlighting the Protection options](docs/screenshots/tutorial.png) | ![Everyone removed, with Send friend request](docs/screenshots/removed.png) |
-| **Update mutual friends** | |
-| ![Choosing between fetching missing friends and updating everyone](docs/screenshots/mutuals.png) | |
+| **Unfriending runs in a bar at the top; the panel stays usable** | **Update mutual friends** |
+| ![Progress bar at the top while unfriending](docs/screenshots/unfriending.png) | ![Choosing between fetching missing friends and updating everyone](docs/screenshots/mutuals.png) |
+| **Tutorial: a click-through tour of the mode you're in** | **Removed** |
+| ![Tutorial highlighting the join chance filter](docs/screenshots/tutorial.png) | ![Everyone removed, with Send friend request](docs/screenshots/removed.png) |
 
 ## Quick start
 
-To remove everyone who has been **Orange for 6+ months**:
+To remove people you can **almost never join**:
 
 1. Open **Status Report** in the VRCX sidebar.
-2. Click **Orange**, then set **Same status 6+ months**.
+2. Tick **Join chance** and drag the handles to **0–10%**.
 3. Look through the list and tick the people to remove, or click **Select all** and untick anyone to keep.
 4. Click **Unfriend N selected…** and go through the confirmations (2 steps for fewer than 10 people, 4 steps for 10 or more).
 
-Other useful combinations:
+Other useful combinations, in **Advanced**:
 
 - **Orange, sorted by % Orange** (people who are almost always orange, even if they switch now and then, come first)
 - **Red + Same status 3+ months**
@@ -137,13 +137,19 @@ Pull or download the latest version, run the install script again (or copy `stat
 
 ## Usage
 
-Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it? Click **Tutorial** next to the tabs for a guided tour: it highlights each part (search, status, sliders, time together, protection, view, filters, columns, where to tick people, Select all, the Unfriend button, Update mutual friends and Removed) with a short explanation. **Next** / **Back** (or → / ←) move between steps, **End tour** (or Esc) stops it. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
+Open **Status Report** in the VRCX sidebar or press **Ctrl+Shift+O**. New to it? Click **Tutorial** next to the tabs for a guided tour that highlights each part with a short explanation. It covers the mode you're in, so run it once in **Simple** and once in **Advanced**. **Next** / **Back** (or → / ←) move between steps, **End tour** (or Esc) stops it. **Esc** or **Close** closes the panel; **Refresh** reloads the data.
 
 ### Report
 
-The panel fills the VRCX window. All filters live in the **Filters** sidebar on the left; the filters that are on show as **pills** above the list. Click **×** on a pill to remove that filter, or **Reset all** / **Clear all** to start over.
+The panel fills the VRCX window. Pick **Simple** or **Advanced** at the top of the sidebar on the left; your choice is remembered. Switching to Simple clears the advanced filters. The filters that are on show as **pills** above the list. Click **×** on a pill to remove that filter, or **Reset all** / **Clear all** to start over.
 
-**Filters sidebar:**
+**Simple** shows Name, Join chance, Time together, Joins and Mutuals, with one filter:
+
+| Filter | Options |
+|---|---|
+| Join chance | Tick the box, then drag the two handles from **0%** to **100%**, e.g. *0–10%*. Friends without enough data (**N/A**) are left out while it's on. |
+
+**Advanced** adds more columns and these filters:
 
 | Filter | Options |
 |---|---|
@@ -154,26 +160,48 @@ The panel fills the VRCX window. All filters live in the **Filters** sidebar on 
 | Time together | Tick the box, then drag the two handles from **0** to **100+ hours** in steps of 10, e.g. *0–10 h* or *20+ h*. Both handles at 0 means *Never met*. With the right handle at 100+ there's no upper limit. Unticked means any. |
 | Protection: Never select anyone who went offline with that status | On by default. Protects people who have been offline for most (75% or more) of the time they've had their status, e.g. *orange for 3 months, offline for 3 months*: they likely just forgot to change it before logging off. **This also protects most long-inactive friends**, so untick it when cleaning up people who haven't been online for months. |
 | Protection: Never select favorites / anyone online now | On by default. |
-| | Protected people still appear in the list, but with a dash instead of a checkbox. Hover the dash to see why. |
-| View: Show status history bars | On by default. Untick to hide the coloured history bars; the % column stays. Remembered between sessions. |
+| | Protected people still appear in the list, but with a dash instead of a checkbox. Hover the dash to see why. **Protection also applies in Simple**, with the settings you chose in Advanced. |
+| View: Show status history bars | On by default. Untick to hide the coloured bars; the private % stays. Remembered between sessions. |
 
-**Each row shows:**
+**Each row shows** (Duration, % of time, Last online and History · private are only in **Advanced**):
 
 | Column | Example |
 |---|---|
 | Name | Click it to open their VRCX profile. ★ marks a favorite. |
 | Duration | *Orange for at least 1 year · offline*: their status and how long it has stayed the same |
-| % of time | Share of their **online** time they've spent in the status picked in the Status list (with *All*: their current status), e.g. *82%*. The header says which status, e.g. *% Orange*. Hover for their top two statuses and how many hours it's based on. A grey **~82%** means under 5 hours online recorded, so it can still change a lot; **?** means none yet. |
+| % of time | Share of their **online** time they've spent in the status picked in the Status list (with *All*: their current status), e.g. *82%*. The header says which status, e.g. *% Orange*. Hover for their top two statuses and how many hours it's based on. A grey **~82%** means under 5 hours online recorded, so it can still change a lot; **N/A** means under 1 hour. |
+| Join chance | See *Join chance* below. |
+| History · private | One bar for their status and privacy over time: the **colour** is their status, **tall** means you could see where they were, **low** means they were in private, and **dim** means offline. Hover it for the date and details. The number is the share of their online time spent in private; hover it for how much of that was while *Green or Blue*. **VRChat always shows people on Orange or Red as private**, wherever they really are. |
 | Last online | *Online now*, *Last online 3 months ago*, or *Not seen online since …* |
 | Time together | Total time you've spent in the same instance, e.g. *8h 7m*, or *Never met*. Hover for the last time you were together. |
 | Joins | How many different instances you've been in together |
 | Mutuals | How many of your friends are also their friends. A plain number is exact. A grey **≥ N** or **?** means VRCX hasn't fetched that friend's mutuals yet, so only a minimum is known. A grey **Hidden** means they hide their mutual friends on VRChat, so the real number can't be fetched at all (this is different from a real **0**). The header line shows how many are fetched and when they were last updated. |
 
-Each row also has a **status history bar** (can be turned off under *View*). In wide windows it takes the right quarter of the row; in narrower ones it sits under the row. With the bars turned off, the other columns stretch to use the full width. It runs from when VRCX started recording (dates along the top) to now, coloured by the status they had set at each point. Hover it for the date, the status, and how long it lasted.
+The **history bar** can be turned off under *View*; the private % stays. In wide windows it's on the right of the row; in narrower ones it sits under it. It runs from when VRCX started recording to now.
 
 Click a column header to sort. Sorting by **Duration** puts the people who have had the same status longest at the top; sorting by **% of time** puts the people who spend the most time in that status at the top.
 
-The % only counts time they were **online**: someone who switches to orange and then logs off for 3 months doesn't become 75% orange. Offline stretches are darker in the history bar. It only knows about sessions while VRCX was running, so it gets more reliable the longer you use it.
+The % only counts time they were **online**: someone who switches to orange and then logs off for 3 months doesn't become 75% orange. Offline stretches are dim in the history bar. It only knows about sessions while VRCX was running, so it gets more reliable the longer you use it.
+
+#### Join chance
+
+How likely you can join a friend **straight away**, as one number. It's the main column in **Simple**, and also shown in **Advanced**.
+
+Each friend's online time is sorted into:
+
+| Online time spent | Counts as |
+|---|---|
+| Blue, wherever they are | joinable |
+| Green, somewhere you can see (public, friends, friends+, group) | joinable |
+| Green, in private | not joinable |
+| Orange or Red | not joinable |
+
+- So always Green but always in private scores the same as always Orange: **0%**. Always Blue is **100%**.
+- **All online time counts the same**, however long ago: a month joinable and a month not joinable is **50%**. Offline time doesn't count.
+- **N/A** means there isn't enough data: under 1 hour online recorded. A grey **~** means under 5 hours, so it can still change a lot. Both sort below the solid scores.
+- Hover the score to see the hours behind it.
+
+"Somewhere you can see" doesn't guarantee a spot: the instance can be full, or limited to a group you're not in.
 
 #### Updating mutual friends
 
