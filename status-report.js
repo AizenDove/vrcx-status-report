@@ -289,7 +289,7 @@
         // Share of ONLINE time in each status. A status stays set while someone is offline, but that
         // says nothing about how they use VRChat, so offline time doesn't count.
         const t0 = start || now - 365 * DAY;
-        const daily = readDaily();
+        const scores = readScores();
         for (const f of friends) {
             const tot = {}; let known = 0;
             for (const sg of segments(f, t0, now)) {
@@ -317,11 +317,11 @@
             }
             f.pv = pv;
             f.places = places.get(f.id) || [];
-            f.join = scoreFrom(daily.s[f.id] ||= joinTime(f, segs, places.get(f.id) || []));
+            f.join = scoreFrom(scores.s[f.id] ||= joinTime(f, segs, places.get(f.id) || []));
             f.priv = pv.total < MIN_DATA ? -1 : Math.round((pv.ms / pv.total) * 100);
             f.privSort = f.priv < 0 ? -2000 : pv.total < LOW_DATA ? f.priv - 1000 : f.priv;
         }
-        saveDaily(daily);
+        saveScores(scores);
         const mutualFetched = friends.filter((f) => f.mutualsExact).length;
         let mutualAt = null;
         try { mutualAt = ts((await sql(`SELECT MAX(last_fetched_at) FROM "${p}_mutual_graph_meta"`))[0]?.[0]); } catch (e) { /* older VRCX */ }
@@ -333,14 +333,14 @@
     //   joinable:     Blue (Join Me) anywhere, or Green somewhere you can see (public, friends, group)
     //   not joinable: Green in private, Orange or Red
     // Every hour counts the same, however long ago: a month of each is 50%.
-    // Worked out once a day: the first time the panel loads that day. Until midnight it stays put.
-    const DAILY_KEY = 'orangeReport.availability', today = () => new Date().toLocaleDateString('sv');
-    function readDaily() {
+    // Worked out once an hour: the first time the panel loads in a clock hour. Until the next hour it stays put.
+    const SCORE_KEY = 'orangeReport.availability', thisHour = () => new Date().toISOString().slice(0, 13);
+    function readScores() {
         let d = null;
-        try { d = JSON.parse(localStorage.getItem(DAILY_KEY)); } catch (e) { /* work it out again */ }
-        return d?.day === today() && d.s ? d : { day: today(), s: {} };
+        try { d = JSON.parse(localStorage.getItem(SCORE_KEY)); } catch (e) { /* work it out again */ }
+        return d?.hour === thisHour() && d.s ? d : { hour: thisHour(), s: {} };
     }
-    function saveDaily(d) { try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch (e) { /* just worked out again next time */ } }
+    function saveScores(d) { try { localStorage.setItem(SCORE_KEY, JSON.stringify(d)); } catch (e) { /* just worked out again next time */ } }
     function joinTime(f, segs, places) {
         const w = { blue: 0, open: 0, hidden: 0, closed: 0 };
         const add = (kind, a, b) => { if (b > a) w[kind] += b - a; };
@@ -566,7 +566,7 @@ input[type=checkbox]{accent-color:var(--danger)}
       <input type="text" id="q" placeholder="Search name">
       ${['join'].map(sliderHtml).join('')}
       <div class="explain smp" id="explain">
-        <p><b>Availability</b> is how often you can join someone <b>while they're online</b>. Offline time doesn't count. Updated once a day.</p>
+        <p><b>Availability</b> is how often you can join someone <b>while they're online</b>. Offline time doesn't count. Updated every hour.</p>
         <ul><li>Usually joinable<b style="color:${COLORS.active}">60–100%</b></li>
           <li>Sometimes<b style="color:#e8c234">30–59%</b></li>
           <li>Rarely or never<b style="color:#ff6b6b">0–29%</b></li>
@@ -1219,7 +1219,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         { el: () => $('#pills'), title: 'Active filters',
             text: '<p>Filters that are on show up here. Click <b>×</b> to remove one.</p>' },
         { el: () => $('#list .row.head'), title: 'Availability column',
-            text: '<p>All online time counts the same, so half joinable is <b>50%</b>. It updates once a day.</p><p><b>N/A</b> means under 1 hour recorded, and <b>~</b> means under 5 hours. Click any header to sort, and click again to reverse.</p>' },
+            text: '<p>All online time counts the same, so half joinable is <b>50%</b>. It updates every hour.</p><p><b>N/A</b> means under 1 hour recorded, and <b>~</b> means under 5 hours. Click any header to sort, and click again to reverse.</p>' },
         { only: 'advanced', el: () => $('#list .row.head'), title: 'More columns',
             text: '<p><b>% of time</b>: the dot is their status now, and the number is how much of their online time they spend in it.</p><p><b>History · private</b>: their status over time. Orange and Red always look private, because VRChat hides where they are.</p>' },
         { only: 'simple', el: () => checkboxColumn(), title: 'Tick who to remove',
