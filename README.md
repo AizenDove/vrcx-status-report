@@ -55,7 +55,6 @@ These show made-up friends.
 - It relies on VRCX's internals, so a VRCX update could break it.
 - Nothing in the sidebar? Restart VRCX and check the file is named `custom.js`.
 - To uninstall, run the install command again with `-Uninstall` on the end.
-- [`tools/`](tools) has two optional read-only Python scripts: `make_report.py` builds a web page report, and `orange_report.py` prints a list.
 
 ## License
 
