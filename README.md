@@ -15,7 +15,7 @@ Download this repository. Run this in PowerShell from its folder, then restart V
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Or copy `status-report.js` to `%AppData%\VRCX\custom.js` yourself. It must have that name, and VRCX loads only one `custom.js`.
+Or copy `custom.js` into `%AppData%\VRCX\` yourself. VRCX loads only one `custom.js`, so back up any you already have.
 
 Open it from **Status Report** in the VRCX sidebar, or press **Ctrl+Shift+O**.
 
