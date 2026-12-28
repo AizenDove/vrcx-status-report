@@ -836,9 +836,12 @@ input[type=checkbox]{accent-color:var(--danger)}
         for (const k of Object.keys(SLIDERS)) setRange(k, null); drawChips(); draw(); refresh(true);
     }
     function sorter(key, dir) {
-        // percentages run straight from one end to the other, low data (~) mixed in; N/A always last
-        const pct = { join: (f) => f.join.pct, pctSort: (f) => f.pctSort, privSort: (f) => f.privSort }[key];
-        if (pct) return (a, b) => { const x = pct(a), y = pct(b); return (x < 0) - (y < 0) || (x - y) * dir || a.seenMs - b.seenMs; };
+        // percentages run straight from one end to the other; N/A always last
+        const pct = { join: [(f) => f.join.pct, (f) => f.join.ms], pctSort: [(f) => f.pctSort, (f) => f.onlineMs], privSort: [(f) => f.privSort, (f) => f.pv.total] }[key];
+        if (pct) {
+            const [val, data] = pct; // same %: most recorded time first, so solid scores sit above the ~ ones
+            return (a, b) => { const x = val(a), y = val(b); return (x < 0) - (y < 0) || (x - y) * dir || data(b) - data(a) || a.name.localeCompare(b.name); };
+        }
         return (a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' ? x.localeCompare(y) : (x > y) - (x < y)) * dir; };
     }
     function header(cols, key, dir, onSort, extra) {
