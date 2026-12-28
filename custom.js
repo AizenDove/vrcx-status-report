@@ -742,13 +742,13 @@ input[type=checkbox]{accent-color:var(--danger)}
     // "Orange 74% · Blue 26%": the statuses they use most while online
     const summary = (f) => Object.entries(f.share).filter(([, v]) => v >= 0.01).sort((a, b) => b[1] - a[1]).slice(0, 2)
         .map(([st, v]) => `${LABEL[st] || st} ${Math.round(v * 100)}%`).join(' · ');
-    // status colours, darkened wherever they were offline
-    const OFFLINE_DIM = 'rgba(20,20,23,.5)';
+    // status colours, plain grey wherever they were offline (a status stays set while they're away)
+    const OFFLINE_GREY = '#55565e';
     function barBackground(f, segs, t0, span, now) {
         const colours = gradient(segs.map((x) => ({ a: x.a, b: x.b, c: COLORS[x.s] && x.s !== 'unknown' ? COLORS[x.s] : UNKNOWN_BG })), t0, span, 'transparent');
         const gaps = []; let at = t0;
-        for (const [a, b] of mergeRanges(f.sessions, span / 500)) { if (a > at) gaps.push({ a: at, b: Math.min(a, now), c: OFFLINE_DIM }); at = Math.max(at, b); }
-        if (at < now) gaps.push({ a: at, b: now, c: OFFLINE_DIM });
+        for (const [a, b] of mergeRanges(f.sessions, span / 500)) { if (a > at) gaps.push({ a: at, b: Math.min(a, now), c: OFFLINE_GREY }); at = Math.max(at, b); }
+        if (at < now) gaps.push({ a: at, b: now, c: OFFLINE_GREY });
         return `${gradient(gaps, t0, span, 'transparent')}, ${colours}`;
     }
     // the tall part: only while they were online somewhere you could see
@@ -1215,7 +1215,7 @@ input[type=checkbox]{accent-color:var(--danger)}
         { only: 'advanced', el: () => $('#skipRow'), title: 'Protection',
             text: '<p>These options stop you from ticking favorites, anyone online now, and friends who went offline with the status they still have.</p><p>Turn the last one off when you\'re removing friends who have been away for months.</p>' },
         { only: 'advanced', el: () => $('#viewRow'), title: 'History bars',
-            text: '<p>Turn the history bars on or off. The colour is their status. <b>Tall</b> means you could see where they were, <b>low</b> means private, and <b>dim</b> means offline.</p>' },
+            text: '<p>Turn the history bars on or off. The colour is their status. <b>Tall</b> means you could see where they were, <b>low</b> means private, and <b>grey</b> means offline.</p>' },
         { el: () => $('#pills'), title: 'Active filters',
             text: '<p>Filters that are on show up here. Click <b>×</b> to remove one.</p>' },
         { el: () => $('#list .row.head'), title: 'Availability column',
