@@ -319,7 +319,7 @@
             f.places = places.get(f.id) || [];
             f.join = scoreFrom(scores.s[f.id] ||= joinTime(f, segs, places.get(f.id) || []));
             f.priv = pv.total < MIN_DATA ? -1 : Math.round((pv.ms / pv.total) * 100);
-            f.privSort = f.priv < 0 ? -2000 : pv.total < LOW_DATA ? f.priv - 1000 : f.priv;
+            f.privSort = f.priv;
         }
         saveScores(scores);
         const mutualFetched = friends.filter((f) => f.mutualsExact).length;
@@ -836,8 +836,9 @@ input[type=checkbox]{accent-color:var(--danger)}
         for (const k of Object.keys(SLIDERS)) setRange(k, null); drawChips(); draw(); refresh(true);
     }
     function sorter(key, dir) {
-        // availability: solid scores first, then low data, then unknown, whichever way it's sorted
-        if (key === 'join') return (a, b) => a.join.rank - b.join.rank || (a.join.pct - b.join.pct) * dir || a.seenMs - b.seenMs;
+        // percentages run straight from one end to the other, low data (~) mixed in; N/A always last
+        const pct = { join: (f) => f.join.pct, pctSort: (f) => f.pctSort, privSort: (f) => f.privSort }[key];
+        if (pct) return (a, b) => { const x = pct(a), y = pct(b); return (x < 0) - (y < 0) || (x - y) * dir || a.seenMs - b.seenMs; };
         return (a, b) => { const x = a[key], y = b[key]; return (typeof x === 'string' ? x.localeCompare(y) : (x > y) - (x < y)) * dir; };
     }
     function header(cols, key, dir, onSort, extra) {
@@ -925,7 +926,7 @@ input[type=checkbox]{accent-color:var(--danger)}
     }
     function reportMatches() {
         // solid numbers sort above low-data ones, and those above "?"
-        for (const f of F) { f.pct = shareOf(f) ?? -1; f.pctSort = f.pct < 0 ? -2000 : f.onlineMs < LOW_DATA ? f.pct - 1000 : f.pct; }
+        for (const f of F) { f.pct = shareOf(f) ?? -1; f.pctSort = f.pct; }
         return F.filter((f) => matchesFilter(f, filter) && passesOther(f));
     }
     // protected rows: shown, but never ticked or unfriended
